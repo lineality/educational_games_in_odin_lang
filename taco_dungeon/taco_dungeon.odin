@@ -1,7 +1,191 @@
 package main
 
 import "core:fmt"
+import "core:math/rand"
+import "core:time"
 import k2 "karl2d" // Adjust if your karl2d folder is somewhere else
+
+// Taco Dungeon: Delve Into The Mountain
+// Find the missing ingredients
+// for each next lunch rush.
+//
+// Climb down, explore rooms, dodge barrels, unlock doors,
+// follow grocery lists, spell out ingredient-terms.
+//
+// Modular-Recombinant Dungeon keep going down: Taco of the Endless.
+//
+// Then...Mod the code to add new food options.
+
+// =============================================================================
+// STUDENT ZONE 1: MODULAR INGREDIENTS, COLORS & SETTINGS
+// =============================================================================
+
+SCREEN_W :: 840
+SCREEN_H :: 640
+
+// Testing Tip:
+// Change the value of START_LEVEL :: 1 to 4, 5, or 6
+// to test lower levels.
+// Stumped? You can press N during gameplay on Level 4+ to reroll
+// a fresh combination of ingredients and spelling-door-lock.
+
+START_LEVEL      :: 8 // Change to 2, 3, 4, 5, or 6 to jump straight to that level!
+MAX_GOAL_TYPES   :: 6 // Maximum different ingredient types per level (raise up to len(TACO_INGREDIENTS)!)
+ITEMS_PER_GOAL   :: 2 // How many pieces of each ingredient to find on Level 4+
+
+OUTSIDE_BG    :: k2.Color{14, 14, 22, 255}
+DUNGEON_BG    :: k2.Color{28, 26, 36, 255}
+COLD_ROOM_BG  :: k2.Color{26, 62, 110, 255}
+HOT_ROOM_BG   :: k2.Color{108, 32, 26, 255}
+WET_ROOM_BG   :: k2.Color{22, 82, 86, 255}
+FLOOR_COLOR   :: k2.Color{104, 90, 80, 255}
+LADDER_COLOR  :: k2.Color{214, 170, 98, 255}
+DOOR_FRAME    :: k2.Color{150, 105, 65, 255}
+DOOR_INSIDE   :: k2.Color{42, 28, 20, 255}
+PLAYER_COLOR  :: k2.Color{245, 245, 245, 255}
+TACO_SHOP_COL :: k2.Color{178, 84, 46, 255}
+
+COLOR_COLD_TAG :: k2.Color{135, 218, 255, 255}
+COLOR_HOT_TAG  :: k2.Color{255, 145, 120, 255}
+COLOR_WET_TAG  :: k2.Color{125, 242, 228, 255}
+
+GRAVITY     :: f32(1100.0)
+JUMP_POWER  :: f32(-460.0)
+MOVE_SPEED  :: f32(220.0)
+CLIMB_SPEED :: f32(170.0)
+
+DECOY_LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+Room_Climate :: enum {
+	Cold,
+	Hot,
+	Wet,
+}
+
+Item_Kind :: enum {
+	// Taco Ingredients (modular pool!)
+	Blue_Corn,
+	Orange_Cheese,
+	Purple_Onion,
+	Red_Pepper,
+	Hot_Sauce,
+	White_Beans,
+	Green_Lettuce,
+	Yellow_Lemon,
+	Pink_Radish,
+
+	// Fun Misc Decoy Items
+	Ice_Cube,
+	Frozen_Fish,
+	Lava_Rock,
+	Old_Bucket,
+	Rubber_Duck,
+}
+
+Ingredient_Def :: struct {
+	name:          string,       // Full name, e.g. "Green Lettuce"
+	short_name:    string,       // Short name for bottom checklist, e.g. "LETTUCE"
+	kind:          Item_Kind,    // How to draw it in `draw_item`
+	climate:       Room_Climate, // Where it lives: .Cold, .Hot, or .Wet
+	puzzle_prompt: string,       // Question for Spell-in-Order mode!
+	hangman_label: string,       // Short label for Hangman mode!
+	puzzle_word:   string,       // UPPERCASE answer word (max 8 letters)
+}
+
+// STUDENT CHALLENGE: Add your own taco ingredients to this catalog!
+// Any new ingredient automatically joins Level 4+ puzzles & room searches!
+TACO_INGREDIENTS := [?]Ingredient_Def{
+	// --- COLD ROOM INGREDIENTS ---
+	{
+		name          = "Blue Corn",
+		short_name    = "CORN",
+		kind          = .Blue_Corn,
+		climate       = .Cold,
+		puzzle_prompt = "What color is the corn?",
+		hangman_label = "Corn color:",
+		puzzle_word   = "BLUE",
+	},
+	{
+		name          = "Orange Cheese",
+		short_name    = "CHEESE",
+		kind          = .Orange_Cheese,
+		climate       = .Cold,
+		puzzle_prompt = "What color is the cheese?",
+		hangman_label = "Cheese color:",
+		puzzle_word   = "ORANGE",
+	},
+	{
+		name          = "Purple Onion",
+		short_name    = "ONION",
+		kind          = .Purple_Onion,
+		climate       = .Cold,
+		puzzle_prompt = "What color is the onion?",
+		hangman_label = "Onion color:",
+		puzzle_word   = "PURPLE",
+	},
+
+	// --- HOT ROOM INGREDIENTS ---
+	{
+		name          = "Red Pepper",
+		short_name    = "PEPPER",
+		kind          = .Red_Pepper,
+		climate       = .Hot,
+		puzzle_prompt = "What color is the pepper?",
+		hangman_label = "Pepper color:",
+		puzzle_word   = "RED",
+	},
+	{
+		name          = "Spicy Sauce",
+		short_name    = "SAUCE",
+		kind          = .Hot_Sauce,
+		climate       = .Hot,
+		puzzle_prompt = "How is the hot sauce?",
+		hangman_label = "Sauce taste:",
+		puzzle_word   = "SPICY",
+	},
+	{
+		name          = "White Beans",
+		short_name    = "BEANS",
+		kind          = .White_Beans,
+		climate       = .Hot,
+		puzzle_prompt = "What color are the beans?",
+		hangman_label = "Bean color:",
+		puzzle_word   = "WHITE",
+	},
+
+	// --- WET ROOM INGREDIENTS ---
+	{
+		name          = "Green Lettuce",
+		short_name    = "LETTUCE",
+		kind          = .Green_Lettuce,
+		climate       = .Wet,
+		puzzle_prompt = "What color is the lettuce?",
+		hangman_label = "Lettuce color:",
+		puzzle_word   = "GREEN",
+	},
+	{
+		name          = "Yellow Lemon",
+		short_name    = "LEMON",
+		kind          = .Yellow_Lemon,
+		climate       = .Wet,
+		puzzle_prompt = "What color is the lemon?",
+		hangman_label = "Lemon color:",
+		puzzle_word   = "YELLOW",
+	},
+	{
+		name          = "Pink Radish",
+		short_name    = "RADISH",
+		kind          = .Pink_Radish,
+		climate       = .Wet,
+		puzzle_prompt = "What color is the radish?",
+		hangman_label = "Radish color:",
+		puzzle_word   = "PINK",
+	},
+}
+
+// =============================================================================
+// DATA STRUCTURES
+// =============================================================================
 
 Game_State :: enum {
 	Briefing,
@@ -15,38 +199,25 @@ Room_Id :: enum {
 	Cold_Room_2,
 	Hot_Room_1,
 	Hot_Room_2,
-	Wet_Room_1, // Added for Level 4!
-	Wet_Room_2, // Second wet room for Level 4!
-}
-
-Item_Kind :: enum {
-	Blue_Corn,     // Needed in Levels 1 & 2
-	Orange_Cheese, // Needed in Level 3
-	Green_Lettuce, // Needed in Level 4
-	Ice_Cube,      // Misc cold item (Level 2+)
-	Frozen_Fish,   // Misc cold item (Level 2+)
-	Red_Pepper,    // Misc hot item (Level 2+)
-	Hot_Sauce,     // Misc hot item (Level 2+)
-	Lava_Rock,     // Misc hot item (Level 2+)
-	Old_Bucket,    // Misc hallway / wet item (Level 2+)
-	Rubber_Duck,   // Misc wet item (Level 4)
+	Wet_Room_1,
+	Wet_Room_2,
 }
 
 Item :: struct {
-	name:      string,
-	kind:      Item_Kind,
-	room:      Room_Id,
-	rect:      k2.Rect,
-	is_needed: bool,
-	collected: bool,
-	message:   string,
+	name:       string,
+	kind:       Item_Kind,
+	room:       Room_Id,
+	rect:       k2.Rect,
+	goal_index: int, // >= 0 if this counts toward goal_list[goal_index], -1 if misc decoy
+	collected:  bool,
+	message:    string,
 }
 
 Door :: struct {
 	rect:      k2.Rect,
 	label:     string,
 	target:    Room_Id,
-	min_level: int, // Which level this door first appears on
+	min_level: int,
 }
 
 Barrel :: struct {
@@ -56,62 +227,52 @@ Barrel :: struct {
 	color:  k2.Color,
 }
 
-// Collectible letter floating in the dungeon (Levels 3 & 4)
 Letter_Pickup :: struct {
 	char_str:  string,
 	rect:      k2.Rect,
 	collected: bool,
 }
 
-// Handles BOTH Level 3 (Hangman partial word) and Level 4 (Answer the Question in sequence!)
-// Locks ALL dungeon doors until solved so the lock icon never gives away which room to pick!
+// Tracks progress on each needed ingredient type in the current level
+Ingredient_Goal :: struct {
+	def:    Ingredient_Def,
+	needed: int,
+	found:  int,
+}
+
+// Handles BOTH Hangman (any order) and Spell-in-Order (strict sequence)
 Word_Lock :: struct {
-	active:        bool,
-	require_order: bool, // false = Hangman (any order, right letters only); true = must spell in sequence!
-	prompt:        string,
-	word:          [8]string,
-	revealed:      [8]bool,
-	word_len:      int,
+	active:           bool,
+	require_order:    bool,
+	prompt:           string,
+	word:             [8]string,
+	revealed:         [8]bool,
+	initial_revealed: [8]bool, // Saved so retrying restores the exact same puzzle!
+	word_len:         int,
 }
 
 Level_Info :: struct {
-	title:        string,
-	story_lines:  [4]string,
-	hud_hint:     string,
-	needed_name:  string,
-	needed_count: int,
-	has_doors:    bool,
-	word_lock:    Word_Lock,
+	level_num:   int,
+	title_buf:   [64]u8,
+	title_len:   int,
+	hud_hint:    string,
+	story_intro: string, // Brief intro sentence shown on Briefing screen
+	has_doors:   bool,
+	word_lock:   Word_Lock,
+
+	goals:      [MAX_GOAL_TYPES]Ingredient_Goal,
+	goal_count: int,
 }
 
+// =============================================================================
+// MAIN GAME LOOP
+// =============================================================================
+
 main :: proc() {
-	SCREEN_W :: 840
-	SCREEN_H :: 640
+	rand.reset(u64(time.now()._nsec))
 
 	k2.init(SCREEN_W, SCREEN_H, "Restaurant Dungeon: Mountain Tacos")
 	defer k2.shutdown()
-
-	// =========================================================================
-	// STUDENT ZONE 1: QUICK SETTINGS, COLORS & PHYSICS
-	// =========================================================================
-	START_LEVEL :: 1 // Change to 2, 3, or 4 to test that level right away!
-	MAX_LEVEL   :: 4
-
-	DUNGEON_BG    :: k2.Color{28, 26, 36, 255}
-	COLD_ROOM_BG  :: k2.Color{28, 68, 118, 255}
-	HOT_ROOM_BG   :: k2.Color{115, 34, 28, 255}
-	WET_ROOM_BG   :: k2.Color{24, 90, 92, 255}
-	FLOOR_COLOR   :: k2.Color{110, 95, 85, 255}
-	LADDER_COLOR  :: k2.Color{210, 165, 95, 255}
-	DOOR_FRAME    :: k2.Color{150, 105, 65, 255}
-	DOOR_INSIDE   :: k2.Color{45, 30, 22, 255}
-	PLAYER_COLOR  :: k2.Color{245, 245, 245, 255}
-	TACO_SHOP_COL :: k2.Color{185, 90, 50, 255}
-
-	GRAVITY     :: f32(1100.0)
-	JUMP_POWER  :: f32(-460.0)
-	MOVE_SPEED  :: f32(220.0)
-	CLIMB_SPEED :: f32(170.0)
 
 	// =========================================================================
 	// STUDENT ZONE 2: MAIN DUNGEON FLOORS, LADDERS & DOORS
@@ -120,7 +281,7 @@ main :: proc() {
 		{0, 160, SCREEN_W, 20}, // Top Floor: Mountain Tacos
 		{0, 300, SCREEN_W, 20}, // Dungeon Floor 1
 		{0, 440, SCREEN_W, 20}, // Dungeon Floor 2
-		{0, 580, SCREEN_W, 60}, // Dungeon Floor 3
+		{0, 580, SCREEN_W, 60}, // Dungeon Floor 3 (bottom checklist sits inside y=586..640!)
 	}
 
 	ladders := [?]k2.Rect{
@@ -129,34 +290,32 @@ main :: proc() {
 		{710, 440, 44, 140}, // Floor 2   -> Floor 3
 	}
 
-	// Only appear starting in Level 2 (and WET doors appear in Level 4)!
+	// Slightly wider doors (82px) so large 22px labels fit cleanly!
 	dungeon_doors := [?]Door{
-		{rect = {270, 225, 72, 75}, label = "HOT",  target = .Hot_Room_1,  min_level = 2},
-		{rect = {515, 225, 72, 75}, label = "COLD", target = .Cold_Room_1, min_level = 2},
-		{rect = {390, 365, 72, 75}, label = "HOT",  target = .Hot_Room_2,  min_level = 2},
-		{rect = {515, 365, 72, 75}, label = "WET",  target = .Wet_Room_2,  min_level = 4},
-		{rect = {260, 505, 72, 75}, label = "COLD", target = .Cold_Room_2, min_level = 2},
-		{rect = {515, 505, 72, 75}, label = "WET",  target = .Wet_Room_1,  min_level = 4},
+		{rect = {265, 225, 82, 75}, label = "HOT",  target = .Hot_Room_1,  min_level = 2},
+		{rect = {510, 225, 82, 75}, label = "COLD", target = .Cold_Room_1, min_level = 2},
+		{rect = {380, 365, 82, 75}, label = "HOT",  target = .Hot_Room_2,  min_level = 2},
+		{rect = {525, 365, 82, 75}, label = "WET",  target = .Wet_Room_2,  min_level = 4},
+		{rect = {255, 505, 82, 75}, label = "COLD", target = .Cold_Room_2, min_level = 2},
+		{rect = {510, 505, 82, 75}, label = "WET",  target = .Wet_Room_1,  min_level = 4},
 	}
 
-	// Layout inside side rooms (Level 2+)
 	room_platforms := [?]k2.Rect{
 		{0,   520, SCREEN_W, 120}, // Room Floor
 		{420, 445, 260, 20},       // Shelf to jump onto
 	}
-	room_exit_door := k2.Rect{65, 445, 72, 75}
+	room_exit_door := k2.Rect{60, 445, 82, 75}
 
 	// Mountain Tacos door on Top Floor
-	restaurant_door := k2.Rect{35, 85, 75, 75}
+	restaurant_door := k2.Rect{30, 85, 76, 75}
 
 	// Rolling Barrels in the main dungeon
 	barrels := [?]Barrel{
-		{x = 400, y = 284, vx =  150, radius = 16, color = {200, 110, 40, 255}},
-		{x = 520, y = 424, vx = -170, radius = 16, color = {200, 110, 40, 255}},
-		{x = 450, y = 564, vx =  190, radius = 16, color = {220, 80, 40, 255}},
+		{x = 400, y = 284, vx =  150, radius = 16, color = {205, 115, 42, 255}},
+		{x = 520, y = 424, vx = -170, radius = 16, color = {205, 115, 42, 255}},
+		{x = 450, y = 564, vx =  190, radius = 16, color = {225, 82, 42, 255}},
 	}
 
-	// Load starting level items, letters & briefing text
 	items := make([dynamic]Item)
 	defer delete(items)
 
@@ -164,9 +323,9 @@ main :: proc() {
 	defer delete(letters)
 
 	current_level := START_LEVEL
-	level_info := load_level(current_level, &items, &letters)
+	level_info: Level_Info
+	load_level(&level_info, current_level, &items, &letters)
 
-	// Player & Game state
 	START_X :: f32(145)
 	START_Y :: f32(120)
 	player := k2.Rect{START_X, START_Y, 30, 40}
@@ -178,10 +337,15 @@ main :: proc() {
 	current_room := Room_Id.Main_Dungeon
 	return_x, return_y: f32 = START_X, START_Y
 
-	found_count := 0
 	status_buf: [128]u8
-	status_msg := ""
+	status_len := 0
 	status_timer: f32 = 0
+
+	set_status :: proc(buf: []u8, out_len: ^int, timer: ^f32, duration: f32, format_str: string, args: ..any) {
+		res := fmt.bprintf(buf, format_str, ..args)
+		out_len^ = len(res)
+		timer^ = duration
+	}
 
 	for k2.update() {
 		dt := k2.get_frame_time()
@@ -196,27 +360,33 @@ main :: proc() {
 		// =====================================================================
 		switch state {
 		case .Briefing:
-			if k2.key_went_down(.Space) {
+			if k2.key_went_down(.Space) || k2.key_went_down(.Enter) {
 				state = .Playing
 			}
 
 		case .Level_Complete:
-			if k2.key_went_down(.Space) {
-				// Advance to the next level (loops back to Level 1 after MAX_LEVEL)
-				current_level = current_level + 1 if current_level < MAX_LEVEL else 1
-				level_info = restart_level(
-					current_level, &items, &letters,
-					&player, &vel_y, &on_ladder, &on_ground,
-					&current_room, &found_count, START_X, START_Y,
-				)
+			if k2.key_went_down(.Space) || k2.key_went_down(.Enter) {
+				// Endless modular progression! Each level past 3 adds n+1 ingredients!
+				current_level += 1
+				load_level(&level_info, current_level, &items, &letters)
+				reset_player_state(&player, &vel_y, &on_ladder, &on_ground, &current_room, START_X, START_Y)
 				status_timer = 0
 				state = .Briefing
 			}
 
 		case .Playing:
+			// Optional classroom shortcut: press N on Level 4+ to reroll a fresh modular level!
+			if current_level >= 4 && k2.key_went_down(.N) {
+				load_level(&level_info, current_level, &items, &letters)
+				reset_player_state(&player, &vel_y, &on_ladder, &on_ground, &current_room, START_X, START_Y)
+				status_timer = 0
+				state = .Briefing
+				break
+			}
+
 			// --- HORIZONTAL MOVEMENT ---
-			if k2.key_is_held(.Left)  { player.x -= MOVE_SPEED * dt }
-			if k2.key_is_held(.Right) { player.x += MOVE_SPEED * dt }
+			if k2.key_is_held(.Left)  || k2.key_is_held(.A) { player.x -= MOVE_SPEED * dt }
+			if k2.key_is_held(.Right) || k2.key_is_held(.D) { player.x += MOVE_SPEED * dt }
 			if player.x < 0 { player.x = 0 }
 			if player.x > SCREEN_W - player.w { player.x = SCREEN_W - player.w }
 
@@ -233,7 +403,10 @@ main :: proc() {
 					}
 				}
 
-				if touching_ladder && (k2.key_is_held(.Up) || k2.key_is_held(.Down)) {
+				up_held   := k2.key_is_held(.Up)   || k2.key_is_held(.W)
+				down_held := k2.key_is_held(.Down) || k2.key_is_held(.S)
+
+				if touching_ladder && (up_held || down_held) {
 					on_ladder = true
 					vel_y = 0
 				}
@@ -242,8 +415,8 @@ main :: proc() {
 				}
 
 				if on_ladder {
-					if k2.key_is_held(.Up)   { player.y -= CLIMB_SPEED * dt }
-					if k2.key_is_held(.Down) { player.y += CLIMB_SPEED * dt }
+					if up_held   { player.y -= CLIMB_SPEED * dt }
+					if down_held { player.y += CLIMB_SPEED * dt }
 
 					if player.y + player.h < active_ladder.y {
 						player.y = active_ladder.y - player.h
@@ -256,26 +429,25 @@ main :: proc() {
 					apply_platform_physics(&player, &vel_y, &on_ground, dungeon_platforms[:], GRAVITY, JUMP_POWER, dt)
 				}
 
-				// --- CHECK COLLECTING LETTERS TO UNLOCK DOORS (Levels 3 & 4) ---
+				// --- CHECK COLLECTING LETTERS TO UNLOCK DOORS (Level 3+) ---
 				if level_info.word_lock.active && !is_word_lock_solved(level_info.word_lock) {
 					for &lp in letters {
 						if !lp.collected && rects_overlap(player, lp.rect) {
 							matched := false
 
 							if level_info.word_lock.require_order {
-								// Level 4 (Spelling): MUST match the exact NEXT blank in sequence!
+								// Spell-in-Order: MUST match the exact NEXT blank!
 								for i in 0 ..< level_info.word_lock.word_len {
 									if !level_info.word_lock.revealed[i] {
 										if level_info.word_lock.word[i] == lp.char_str {
 											level_info.word_lock.revealed[i] = true
 											matched = true
 										}
-										break // Only check the next letter in sequence!
+										break
 									}
 								}
 							} else {
-								// Level 3 (Hangman): Any missing letter in the word works,
-								// but touching a wrong/decoy letter still resets the level!
+								// Hangman: Any unrevealed blank matching this letter works!
 								for i in 0 ..< level_info.word_lock.word_len {
 									if !level_info.word_lock.revealed[i] && level_info.word_lock.word[i] == lp.char_str {
 										level_info.word_lock.revealed[i] = true
@@ -288,27 +460,24 @@ main :: proc() {
 							if matched {
 								lp.collected = true
 								if is_word_lock_solved(level_info.word_lock) {
-									status_msg = fmt.bprintf(status_buf[:], "WORD COMPLETE! All doors are OPEN!")
-									status_timer = 2.5
+									set_status(status_buf[:], &status_len, &status_timer, 2.5, "WORD COMPLETE! All doors are OPEN!")
 								} else {
-									status_msg = fmt.bprintf(status_buf[:], "Nice! Found letter %s!", lp.char_str)
-									status_timer = 1.5
+									set_status(status_buf[:], &status_len, &status_timer, 1.5, "Nice! Found letter %s!", lp.char_str)
 								}
 							} else {
-								// Mistake! Reset and restart the level!
+								// Mistake! Reset the CURRENT level attempt (keeps same puzzle to learn from!)
 								wrong_char := lp.char_str
 								needs_order := level_info.word_lock.require_order
-								level_info = restart_level(
-									current_level, &items, &letters,
+								retry_current_level(
+									&level_info, &items, &letters,
 									&player, &vel_y, &on_ladder, &on_ground,
-									&current_room, &found_count, START_X, START_Y,
+									&current_room, START_X, START_Y,
 								)
 								if needs_order {
-									status_msg = fmt.bprintf(status_buf[:], "Wrong order/letter (%s)! Level reset!", wrong_char)
+									set_status(status_buf[:], &status_len, &status_timer, 2.4, "Wrong order/letter (%s)! Try again!", wrong_char)
 								} else {
-									status_msg = fmt.bprintf(status_buf[:], "Wrong letter (%s)! Level reset!", wrong_char)
+									set_status(status_buf[:], &status_len, &status_timer, 2.4, "Wrong letter (%s)! Try again!", wrong_char)
 								}
-								status_timer = 2.4
 								break
 							}
 						}
@@ -316,13 +485,13 @@ main :: proc() {
 				}
 
 				// --- CHECK HOT / COLD / WET DOORS (Level 2+) ---
-				if level_info.has_doors && !on_ladder && k2.key_went_down(.Up) {
+				up_pressed := k2.key_went_down(.Up) || k2.key_went_down(.W)
+				if level_info.has_doors && !on_ladder && up_pressed {
 					for d in dungeon_doors {
 						if current_level < d.min_level { continue }
 						if rects_overlap(player, d.rect) {
 							if is_door_locked(level_info.word_lock) {
-								status_msg = fmt.bprintf(status_buf[:], "Doors are LOCKED! Find the letters first!")
-								status_timer = 1.8
+								set_status(status_buf[:], &status_len, &status_timer, 1.8, "Doors LOCKED! Collect the letters first!")
 							} else {
 								return_x = d.rect.x + d.rect.w/2 - player.w/2
 								return_y = d.rect.y + d.rect.h - player.h
@@ -352,26 +521,27 @@ main :: proc() {
 
 					barrel_box := k2.Rect{b.x - b.radius, b.y - b.radius, b.radius * 2, b.radius * 2}
 					if rects_overlap(player, barrel_box) {
-						// Hit by a barrel! Reset and restart the level!
-						level_info = restart_level(
-							current_level, &items, &letters,
+						retry_current_level(
+							&level_info, &items, &letters,
 							&player, &vel_y, &on_ladder, &on_ground,
-							&current_room, &found_count, START_X, START_Y,
+							&current_room, START_X, START_Y,
 						)
-						status_msg = fmt.bprintf(status_buf[:], "Bonked by a barrel! Level reset!")
-						status_timer = 2.0
+						set_status(status_buf[:], &status_len, &status_timer, 2.0, "Bonked by a barrel! Level reset!")
 						break
 					}
 				}
 
 				// --- CHECK RETURN TO MOUNTAIN TACOS ---
 				if rects_overlap(player, restaurant_door) {
-					if found_count >= level_info.needed_count {
+					if are_all_goals_complete(&level_info) {
 						state = .Level_Complete
 					} else {
-						remaining := level_info.needed_count - found_count
-						status_msg = fmt.bprintf(status_buf[:], "Keep searching! Need %d more %s!", remaining, level_info.needed_name)
-						status_timer = 1.4
+						found_all, needed_all := total_goal_progress(&level_info)
+						set_status(
+							status_buf[:], &status_len, &status_timer, 1.6,
+							"Keep searching! Need %d more item(s)!",
+							needed_all - found_all,
+						)
 					}
 				}
 
@@ -380,7 +550,8 @@ main :: proc() {
 				on_ladder = false
 				apply_platform_physics(&player, &vel_y, &on_ground, room_platforms[:], GRAVITY, JUMP_POWER, dt)
 
-				if k2.key_went_down(.Up) && rects_overlap(player, room_exit_door) {
+				up_pressed := k2.key_went_down(.Up) || k2.key_went_down(.W)
+				if up_pressed && rects_overlap(player, room_exit_door) {
 					current_room = .Main_Dungeon
 					player.x = return_x
 					player.y = return_y
@@ -393,73 +564,53 @@ main :: proc() {
 			// --- CHECK ITEMS IN THE CURRENT ROOM ---
 			for &item in items {
 				if item.room == current_room && !item.collected && rects_overlap(player, item.rect) {
-					if item.is_needed {
+					if item.goal_index >= 0 {
 						item.collected = true
-						found_count += 1
-						status_msg = fmt.bprintf(status_buf[:], "%s (%d / %d)", item.message, found_count, level_info.needed_count)
-						status_timer = 1.8
+						goal := &level_info.goals[item.goal_index]
+						goal.found += 1
+						set_status(
+							status_buf[:], &status_len, &status_timer, 2.0,
+							"Found %s! (%d / %d)",
+							item.name, goal.found, goal.needed,
+						)
 					} else {
-						status_msg = fmt.bprintf(status_buf[:], "%s", item.message)
-						status_timer = 1.5
+						set_status(status_buf[:], &status_len, &status_timer, 1.6, "%s", item.message)
 					}
 				}
 			}
 		}
 
 		// =====================================================================
-		// DRAW
+		// DRAW (Auto-scaled & centered for ANY window / HiDPI display!)
 		// =====================================================================
+		k2.clear(OUTSIDE_BG)
+		k2.set_camera(make_fit_camera())
+
 		switch state {
 		case .Briefing:
-			k2.clear(DUNGEON_BG)
-			k2.draw_rect({65, 65, SCREEN_W - 130, SCREEN_H - 130}, {40, 42, 60, 255})
-			k2.draw_text(level_info.title, {110, 105}, 36, k2.YELLOW)
-
-			for line, i in level_info.story_lines {
-				col := k2.WHITE if i < 3 else k2.Color{130, 210, 255, 255}
-				k2.draw_text(line, {110, 185 + f32(i) * 48}, 22, col)
-			}
-
-			if level_info.has_doors {
-				k2.draw_text("ARROWS: Move / Climb / Open Doors   |   SPACE: Jump", {110, 435}, 20, {200, 200, 220, 255})
-			} else {
-				k2.draw_text("ARROWS: Move & Climb Ladders   |   SPACE: Jump", {110, 435}, 20, {200, 200, 220, 255})
-			}
-			k2.draw_text("Press SPACE to start!", {255, 495}, 32, k2.GREEN)
+			draw_briefing_screen(&level_info)
 
 		case .Level_Complete:
-			k2.clear(DUNGEON_BG)
-			k2.draw_rect({80, 120, SCREEN_W - 160, 380}, {32, 72, 48, 255})
-			k2.draw_text("CONGRATULATIONS!", {225, 170}, 42, k2.YELLOW)
-
-			done_msg := fmt.tprintf("You brought all %d %s back!", level_info.needed_count, level_info.needed_name)
-			k2.draw_text(done_msg, {150, 250}, 27, k2.WHITE)
-			k2.draw_text("Mountain Tacos is ready for lunch!", {180, 300}, 26, {180, 255, 200, 255})
-
-			if current_level < MAX_LEVEL {
-				next_msg := fmt.tprintf("Press SPACE for Level %d!", current_level + 1)
-				k2.draw_text(next_msg, {240, 405}, 28, k2.YELLOW)
-			} else {
-				k2.draw_text("YOU BEAT ALL LEVELS! Press SPACE!", {175, 405}, 26, k2.YELLOW)
-			}
+			draw_complete_screen(&level_info)
 
 		case .Playing:
-			if current_room == .Main_Dungeon {
-				k2.clear(DUNGEON_BG)
-			} else if current_room == .Cold_Room_1 || current_room == .Cold_Room_2 {
-				k2.clear(COLD_ROOM_BG)
+			// Draw room background ONLY inside the 840x640 virtual board
+			room_bg := DUNGEON_BG
+			if current_room == .Cold_Room_1 || current_room == .Cold_Room_2 {
+				room_bg = COLD_ROOM_BG
 			} else if current_room == .Wet_Room_1 || current_room == .Wet_Room_2 {
-				k2.clear(WET_ROOM_BG)
-			} else {
-				k2.clear(HOT_ROOM_BG)
+				room_bg = WET_ROOM_BG
+			} else if current_room != .Main_Dungeon {
+				room_bg = HOT_ROOM_BG
 			}
+			k2.draw_rect({0, 0, SCREEN_W, SCREEN_H}, room_bg)
 
 			if current_room == .Main_Dungeon {
 				// Mountain Tacos entrance
-				k2.draw_rect({20, 65, 105, 95}, TACO_SHOP_COL)
+				k2.draw_rect({14, 62, 108, 98}, TACO_SHOP_COL)
 				k2.draw_rect(restaurant_door, DOOR_INSIDE)
-				k2.draw_text("MOUNTAIN", {26, 70}, 15, k2.YELLOW)
-				k2.draw_text("TACOS",    {42, 88}, 15, k2.YELLOW)
+				k2.draw_text("MTN.",  {36, 65}, 21, k2.YELLOW)
+				k2.draw_text("TACOS", {26, 86}, 21, k2.YELLOW)
 
 				// Floors
 				for plat in dungeon_platforms {
@@ -475,7 +626,7 @@ main :: proc() {
 					}
 				}
 
-				// HOT / COLD / WET Doors (Level 2+ only!)
+				// HOT / COLD / WET Doors (Level 2+)
 				if level_info.has_doors {
 					locked := is_door_locked(level_info.word_lock)
 					for d in dungeon_doors {
@@ -483,20 +634,23 @@ main :: proc() {
 						draw_door(d.rect, d.label, DOOR_FRAME, DOOR_INSIDE, locked)
 						if rects_overlap(player, d.rect) {
 							if locked {
-								k2.draw_text("[LOCKED]", {d.rect.x - 4, d.rect.y - 26}, 17, {255, 110, 110, 255})
+								k2.draw_rect({d.rect.x - 16, d.rect.y - 34, 114, 28}, {20, 18, 28, 225})
+								k2.draw_text("LOCKED!", {d.rect.x - 8, d.rect.y - 30}, 22, COLOR_HOT_TAG)
 							} else {
-								k2.draw_text("[UP] ENTER", {d.rect.x - 12, d.rect.y - 26}, 17, k2.YELLOW)
+								k2.draw_rect({d.rect.x - 24, d.rect.y - 34, 130, 28}, {20, 18, 28, 225})
+								k2.draw_text("[UP] ENTER", {d.rect.x - 16, d.rect.y - 30}, 22, k2.YELLOW)
 							}
 						}
 					}
 				}
 
-				// Collectible Letters for Word Lock (Levels 3 & 4)
+				// Collectible Letters for Word Lock (Level 3+)
 				if level_info.word_lock.active && !is_word_lock_solved(level_info.word_lock) {
 					for lp in letters {
 						if !lp.collected {
-							k2.draw_rect(lp.rect, {255, 225, 95, 255})
-							k2.draw_text(lp.char_str, {lp.rect.x + 7, lp.rect.y + 3}, 24, k2.BLACK)
+							k2.draw_rect({lp.rect.x - 2, lp.rect.y - 2, lp.rect.w + 4, lp.rect.h + 4}, {180, 130, 30, 255})
+							k2.draw_rect(lp.rect, {255, 226, 92, 255})
+							k2.draw_text(lp.char_str, {lp.rect.x + 8, lp.rect.y + 3}, 28, k2.BLACK)
 						}
 					}
 				}
@@ -513,15 +667,15 @@ main :: proc() {
 				is_wet  := current_room == .Wet_Room_1  || current_room == .Wet_Room_2
 
 				room_title := "HOT ROOM"
-				title_col  := k2.Color{255, 180, 120, 255}
+				title_col  := COLOR_HOT_TAG
 				if is_cold {
 					room_title = "COLD ROOM"
-					title_col  = {170, 230, 255, 255}
+					title_col  = COLOR_COLD_TAG
 				} else if is_wet {
 					room_title = "WET ROOM"
-					title_col  = {140, 245, 235, 255}
+					title_col  = COLOR_WET_TAG
 				}
-				k2.draw_text(room_title, {310, 120}, 40, title_col)
+				k2.draw_text(room_title, {300, 118}, 42, title_col)
 
 				if is_cold {
 					k2.draw_circle({180, 210}, 5, {200, 240, 255, 255})
@@ -529,7 +683,6 @@ main :: proc() {
 					k2.draw_circle({420, 250}, 4, {200, 240, 255, 255})
 					k2.draw_circle({740, 310}, 5, {200, 240, 255, 255})
 				} else if is_wet {
-					// Water droplets + little puddle
 					k2.draw_rect({190, 210, 4, 14}, {110, 225, 255, 255})
 					k2.draw_rect({430, 250, 4, 14}, {110, 225, 255, 255})
 					k2.draw_rect({640, 195, 4, 14}, {110, 225, 255, 255})
@@ -548,7 +701,8 @@ main :: proc() {
 
 				draw_door(room_exit_door, "EXIT", DOOR_FRAME, DOOR_INSIDE)
 				if rects_overlap(player, room_exit_door) {
-					k2.draw_text("[UP] EXIT", {room_exit_door.x - 4, room_exit_door.y - 26}, 17, k2.YELLOW)
+					k2.draw_rect({room_exit_door.x - 16, room_exit_door.y - 34, 116, 28}, {20, 18, 28, 225})
+					k2.draw_text("[UP] EXIT", {room_exit_door.x - 8, room_exit_door.y - 30}, 22, k2.YELLOW)
 				}
 			}
 
@@ -565,33 +719,128 @@ main :: proc() {
 			k2.draw_rect({player.x + 6,  player.y + 8, 5, 5}, k2.BLACK)
 			k2.draw_rect({player.x + 19, player.y + 8, 5, 5}, k2.BLACK)
 
-			// Draw Word Lock Puzzle Banner (Levels 3 & 4)
+			// Draw Word Lock Puzzle Banner (Level 3+)
 			if level_info.word_lock.active {
 				draw_word_lock_banner(level_info.word_lock)
 			}
 
-			// Top HUD Bar
-			k2.draw_rect({0, 0, SCREEN_W, 52}, {15, 15, 22, 255})
-			hud := fmt.tprintf("LVL %d | %s: %d/%d", current_level, level_info.needed_name, found_count, level_info.needed_count)
-			k2.draw_text(hud, {16, 15}, 20, {120, 195, 255, 255})
+			// Top HUD Bar (bigger 23-24px text, YELLOW instead of green on dark!)
+			k2.draw_rect({0, 0, SCREEN_W, 54}, {16, 16, 26, 255})
+			found_all, needed_all := total_goal_progress(&level_info)
+			hud := fmt.tprintf("LVL %d | %d/%d FOUND", current_level, found_all, needed_all)
+			k2.draw_text(hud, {14, 15}, 24, COLOR_COLD_TAG)
 
-			if found_count >= level_info.needed_count {
-				k2.draw_text("ALL FOUND! Climb back to Mountain Tacos!", {375, 15}, 20, k2.GREEN)
+			if are_all_goals_complete(&level_info) {
+				k2.draw_text("ALL FOUND! Return to Mountain Tacos!", {275, 15}, 24, k2.YELLOW)
 			} else if status_timer > 0 {
-				k2.draw_text(status_msg, {375, 15}, 20, {255, 210, 130, 255})
+				status_str := string(status_buf[:status_len])
+				k2.draw_text(status_str, {275, 15}, 23, {255, 224, 128, 255})
 			} else {
-				k2.draw_text(level_info.hud_hint, {375, 15}, 20, k2.WHITE)
+				k2.draw_text(level_info.hud_hint, {275, 15}, 23, k2.WHITE)
 			}
+
+			// Bottom Taco Order Checklist (tucked neatly into the bottom stone floor!)
+			draw_goal_checklist(&level_info)
 		}
 
+		draw_board_frame_masks()
+		k2.set_camera(nil)
 		k2.present()
 		free_all(context.temp_allocator)
 	}
 }
 
-// Resets player, room, items, letters, and word lock for the current level
-restart_level :: proc(
-	current_level: int,
+// =============================================================================
+// CAMERA & SCREEN SCALING HELPERS
+// =============================================================================
+
+// Automatically scales & centers our 840x640 game board to fill ANY window or HiDPI screen!
+make_fit_camera :: proc() -> k2.Camera {
+	win_w := f32(k2.get_screen_width())
+	win_h := f32(k2.get_screen_height())
+
+	zoom: f32 = 1.0
+	if win_w > 0 && win_h > 0 {
+		zoom = min(win_w / f32(SCREEN_W), win_h / f32(SCREEN_H))
+	}
+
+	return k2.Camera{
+		target = {f32(SCREEN_W) * 0.5, f32(SCREEN_H) * 0.5},
+		offset = {win_w * 0.5, win_h * 0.5},
+		zoom   = zoom,
+	}
+}
+
+draw_board_frame_masks :: proc() {
+	m :: f32(2000)
+	k2.draw_rect({-m, -m, m, f32(SCREEN_H) + m * 2}, OUTSIDE_BG)
+	k2.draw_rect({f32(SCREEN_W), -m, m, f32(SCREEN_H) + m * 2}, OUTSIDE_BG)
+	k2.draw_rect({0, -m, f32(SCREEN_W), m}, OUTSIDE_BG)
+	k2.draw_rect({0, f32(SCREEN_H), f32(SCREEN_W), m}, OUTSIDE_BG)
+}
+
+// =============================================================================
+// STUDENT ZONE 3: LEVEL GENERATION (Levels 1-3 Handcrafted + Level 4+ Modular!)
+// =============================================================================
+
+climate_tag :: proc(c: Room_Climate) -> string {
+	switch c {
+	case .Cold: return "COLD"
+	case .Hot:  return "HOT"
+	case .Wet:  return "WET"
+	}
+	return ""
+}
+
+climate_color :: proc(c: Room_Climate) -> k2.Color {
+	switch c {
+	case .Cold: return COLOR_COLD_TAG
+	case .Hot:  return COLOR_HOT_TAG
+	case .Wet:  return COLOR_WET_TAG
+	}
+	return k2.WHITE
+}
+
+get_level_title :: proc(info: ^Level_Info) -> string {
+	return string(info.title_buf[:info.title_len])
+}
+
+total_goal_progress :: proc(info: ^Level_Info) -> (found, needed: int) {
+	for i in 0 ..< info.goal_count {
+		found  += info.goals[i].found
+		needed += info.goals[i].needed
+	}
+	return
+}
+
+are_all_goals_complete :: proc(info: ^Level_Info) -> bool {
+	if info.goal_count == 0 { return false }
+	for i in 0 ..< info.goal_count {
+		if info.goals[i].found < info.goals[i].needed {
+			return false
+		}
+	}
+	return true
+}
+
+reset_player_state :: proc(
+	player: ^k2.Rect,
+	vel_y: ^f32,
+	on_ladder: ^bool,
+	on_ground: ^bool,
+	current_room: ^Room_Id,
+	start_x, start_y: f32,
+) {
+	player.x, player.y = start_x, start_y
+	vel_y^ = 0
+	on_ladder^ = false
+	on_ground^ = false
+	current_room^ = .Main_Dungeon
+}
+
+// Retries the SAME level layout & spelling puzzle after a barrel bonk or wrong letter!
+retry_current_level :: proc(
+	info: ^Level_Info,
 	items: ^[dynamic]Item,
 	letters: ^[dynamic]Letter_Pickup,
 	player: ^k2.Rect,
@@ -599,265 +848,477 @@ restart_level :: proc(
 	on_ladder: ^bool,
 	on_ground: ^bool,
 	current_room: ^Room_Id,
-	found_count: ^int,
 	start_x, start_y: f32,
-) -> Level_Info {
-	player.x, player.y = start_x, start_y
-	vel_y^ = 0
-	on_ladder^ = false
-	on_ground^ = false
-	current_room^ = .Main_Dungeon
-	found_count^ = 0
-	return load_level(current_level, items, letters)
+) {
+	reset_player_state(player, vel_y, on_ladder, on_ground, current_room, start_x, start_y)
+
+	for i in 0 ..< info.goal_count {
+		info.goals[i].found = 0
+	}
+	for &item in items^ {
+		item.collected = false
+	}
+	for &lp in letters^ {
+		lp.collected = false
+	}
+	info.word_lock.revealed = info.word_lock.initial_revealed
 }
 
-// =============================================================================
-// STUDENT ZONE 3: DESIGN YOUR LEVELS HERE!
-// =============================================================================
-load_level :: proc(level_num: int, list: ^[dynamic]Item, letters: ^[dynamic]Letter_Pickup) -> Level_Info {
+// Builds a Word_Lock and places its needed letters + decoy letters across the 3 dungeon floors
+setup_modular_word_lock :: proc(
+	lock: ^Word_Lock,
+	letters: ^[dynamic]Letter_Pickup,
+	def: Ingredient_Def,
+	require_order: bool,
+) {
+	lock^ = Word_Lock{}
+	lock.active = true
+	lock.require_order = require_order
+	lock.prompt = def.puzzle_prompt if require_order else def.hangman_label
+
+	word_str := def.puzzle_word
+	lock.word_len = min(len(word_str), len(lock.word))
+	for i in 0 ..< lock.word_len {
+		lock.word[i] = word_str[i:i+1]
+		lock.revealed[i] = !require_order // Spell-in-Order starts all blank; Hangman starts revealed then blanks 2-3!
+	}
+
+	if !require_order {
+		// Hangman mode: blank out 2 letters (or 3 for 6+ letter words)
+		blanks_to_hide := 3 if lock.word_len >= 6 else 2
+		indices: [8]int
+		for i in 0 ..< lock.word_len { indices[i] = i }
+		for k := lock.word_len - 1; k > 0; k -= 1 {
+			j := rand.int_max(k + 1)
+			indices[k], indices[j] = indices[j], indices[k]
+		}
+		for b in 0 ..< min(blanks_to_hide, lock.word_len) {
+			lock.revealed[indices[b]] = false
+		}
+	}
+
+	lock.initial_revealed = lock.revealed
+
+	// 9 clean, jumpable spawn spots across Dungeon Floors 1, 2, and 3 (away from ladders!)
+	slots := [9]k2.Vec2{
+		{180, 264}, {395, 264}, {595, 264}, // Floor 1
+		{215, 404}, {430, 404}, {605, 404}, // Floor 2
+		{175, 544}, {385, 544}, {585, 544}, // Floor 3
+	}
+	// Shuffle the spawn spots so letters appear in fresh locations every level!
+	for k := len(slots) - 1; k > 0; k -= 1 {
+		j := rand.int_max(k + 1)
+		slots[k], slots[j] = slots[j], slots[k]
+	}
+
+	slot_idx := 0
+
+	// 1. Place every missing letter needed to solve the word
+	for i in 0 ..< lock.word_len {
+		if !lock.revealed[i] && slot_idx < len(slots) {
+			pos := slots[slot_idx]
+			append(letters, Letter_Pickup{
+				char_str = lock.word[i],
+				rect     = {pos.x, pos.y, 34, 34},
+			})
+			slot_idx += 1
+		}
+	}
+
+	// 2. Add 2-3 decoy letters (guaranteed NOT to appear anywhere in the puzzle word!)
+	decoy_target := min(slot_idx + 3, len(slots))
+	for slot_idx < decoy_target {
+		decoy := "X"
+		for _ in 0 ..< 50 {
+			pick := rand.int_max(len(DECOY_LETTERS))
+			cand := DECOY_LETTERS[pick:pick+1]
+			in_word := false
+			for i in 0 ..< lock.word_len {
+				if lock.word[i] == cand {
+					in_word = true
+					break
+				}
+			}
+			if !in_word {
+				decoy = cand
+				break
+			}
+		}
+
+		pos := slots[slot_idx]
+		append(letters, Letter_Pickup{
+			char_str = decoy,
+			rect     = {pos.x, pos.y, 34, 34},
+		})
+		slot_idx += 1
+	}
+}
+
+Room_Slot :: struct {
+	room: Room_Id,
+	pos:  k2.Vec2,
+}
+
+// Loads Levels 1-3 (classic intro progression) or generates Modular Level 4+ with n+1 ingredients!
+load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, letters: ^[dynamic]Letter_Pickup) {
+	info^ = Level_Info{}
+	info.level_num = level_num
 	clear(list)
 	clear(letters)
 
+	title := fmt.bprintf(info.title_buf[:], "Mountain Tacos - Level %d", level_num)
+	info.title_len = len(title)
+
+	// -------------------------------------------------------------------------
+	// LEVEL 1: Simple intro! 3 Blue Corn right out on the dungeon floors.
+	// -------------------------------------------------------------------------
 	if level_num == 1 {
-		// LEVEL 1: Super simple! Just 3 Blue Corn right out on the dungeon floors.
-		append(list, Item{
-			name = "Blue Corn", kind = .Blue_Corn, room = .Main_Dungeon,
-			rect = {360, 268, 26, 30}, is_needed = true,
-			message = "Found Blue Corn!",
-		})
-		append(list, Item{
-			name = "Blue Corn", kind = .Blue_Corn, room = .Main_Dungeon,
-			rect = {450, 408, 26, 30}, is_needed = true,
-			message = "Found Blue Corn!",
-		})
-		append(list, Item{
-			name = "Blue Corn", kind = .Blue_Corn, room = .Main_Dungeon,
-			rect = {200, 548, 26, 30}, is_needed = true,
-			message = "Found Blue Corn!",
-		})
+		corn := TACO_INGREDIENTS[0]
+		info.goals[0] = Ingredient_Goal{def = corn, needed = 3}
+		info.goal_count = 1
+		info.has_doors = false
+		info.story_intro = "Food is missing from Mountain Tacos. Many people will soon come for lunch."
+		info.hud_hint = "Climb down, jump over barrels and collect 3 Blue Corn!"
 
-		return Level_Info{
-			title = "Under The Mountain - Level 1",
-			story_lines = {
-				"Mountain Tacos has no more BLUE CORN.",
-				"Many people will come for lunch.",
-				"Climb down the ladders and dodge the barrels.",
-				"Find 3 BLUE CORN and bring them back up!",
-			},
-			hud_hint     = "Climb DOWN & collect 3 Blue Corn!",
-			needed_name  = "BLUE CORN",
-			needed_count = 3,
-			has_doors    = false,
-		}
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {360, 266, 28, 32}, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {450, 406, 28, 32}, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {200, 546, 28, 32}, goal_index = 0})
+		return
 	}
 
+	// -------------------------------------------------------------------------
+	// LEVEL 2: Introduces HOT & COLD doors! Find 3 Blue Corn in COLD rooms.
+	// -------------------------------------------------------------------------
 	if level_num == 2 {
-		// LEVEL 2: Introduces HOT & COLD doors, interior rooms, and misc items!
-		append(list, Item{
-			name = "Blue Corn", kind = .Blue_Corn, room = .Cold_Room_1,
-			rect = {330, 488, 26, 30}, is_needed = true,
-			message = "Found Blue Corn!",
-		})
-		append(list, Item{
-			name = "Blue Corn", kind = .Blue_Corn, room = .Cold_Room_1,
-			rect = {540, 413, 26, 30}, is_needed = true,
-			message = "Found Blue Corn on the shelf!",
-		})
-		append(list, Item{
-			name = "Ice Cube", kind = .Ice_Cube, room = .Cold_Room_1,
-			rect = {710, 490, 28, 28}, is_needed = false,
-			message = "Brrr! An Ice Cube! Definitely a cold room!",
-		})
-		append(list, Item{
-			name = "Blue Corn", kind = .Blue_Corn, room = .Cold_Room_2,
-			rect = {530, 413, 26, 30}, is_needed = true,
-			message = "Found Blue Corn!",
-		})
-		append(list, Item{
-			name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2,
-			rect = {320, 494, 34, 22}, is_needed = false,
-			message = "A Frozen Fish! Not on the taco menu!",
-		})
-		append(list, Item{
-			name = "Red Pepper", kind = .Red_Pepper, room = .Hot_Room_1,
-			rect = {340, 490, 24, 28}, is_needed = false,
-			message = "Spicy Red Pepper! Too hot for blue corn!",
-		})
-		append(list, Item{
-			name = "Hot Sauce", kind = .Hot_Sauce, room = .Hot_Room_1,
-			rect = {535, 413, 22, 30}, is_needed = false,
-			message = "Hot Sauce! Look in a COLD room instead!",
-		})
-		append(list, Item{
-			name = "Red Pepper", kind = .Red_Pepper, room = .Hot_Room_2,
-			rect = {350, 490, 24, 28}, is_needed = false,
-			message = "Red Pepper! No blue corn in this hot room!",
-		})
-		append(list, Item{
-			name = "Lava Rock", kind = .Lava_Rock, room = .Hot_Room_2,
-			rect = {580, 490, 32, 28}, is_needed = false,
-			message = "A glowing Lava Rock! Way too hot!",
-		})
-		append(list, Item{
-			name = "Old Bucket", kind = .Old_Bucket, room = .Main_Dungeon,
-			rect = {220, 412, 26, 26}, is_needed = false,
-			message = "An old bucket. Try opening a COLD door!",
-		})
+		corn := TACO_INGREDIENTS[0]
+		info.goals[0] = Ingredient_Goal{def = corn, needed = 3}
+		info.goal_count = 1
+		info.has_doors = true
+		info.story_intro = "Search behind the dungeon doors! Blue Corn is kept in COLD rooms."
+		info.hud_hint = "Find a COLD door and press UP!"
 
-		return Level_Info{
-			title = "Under The Mountain - Level 2",
-			story_lines = {
-				"Mountain Tacos has no more BLUE CORN.",
-				"Many people will come for lunch.",
-				"Search behind the dungeon doors to find it.",
-				"The blue corn will be in a COLD place. Find 3.",
-			},
-			hud_hint     = "Find a COLD door and press UP!",
-			needed_name  = "BLUE CORN",
-			needed_count = 3,
-			has_doors    = true,
-		}
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_1, rect = {320, 486, 28, 32}, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_1, rect = {535, 411, 28, 32}, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_2, rect = {535, 411, 28, 32}, goal_index = 0})
+
+		// Fun misc items
+		append(list, Item{name = "Ice Cube",    kind = .Ice_Cube,    room = .Cold_Room_1, rect = {700, 488, 28, 28}, goal_index = -1, message = "Brrr! Ice Cube! Definitely a COLD room!"})
+		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2, rect = {320, 492, 34, 24}, goal_index = -1, message = "Frozen Fish! Not on today's taco menu!"})
+		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_1,  rect = {535, 413, 32, 28}, goal_index = -1, message = "Lava Rock! Too hot for Blue Corn!"})
+		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_2,  rect = {340, 488, 32, 28}, goal_index = -1, message = "Way too hot! Check the COLD rooms!"})
+		append(list, Item{name = "Old Bucket",  kind = .Old_Bucket,  room = .Main_Dungeon, rect = {220, 412, 26, 26}, goal_index = -1, message = "An old bucket. Try a COLD door!"})
+		return
 	}
 
+	// -------------------------------------------------------------------------
+	// LEVEL 3: Introduces Hangman Word Lock! Find 3 Orange Cheese in COLD rooms.
+	// -------------------------------------------------------------------------
 	if level_num == 3 {
-		// LEVEL 3: Hangman Word Lock! Complete "O _ A N _ E" (any order, NO wrong letters!)
-		// All doors are locked until solved; cheese is distributed across BOTH Cold Rooms!
-		append(letters, Letter_Pickup{char_str = "R", rect = {415, 268, 30, 30}}) // Needed!
-		append(letters, Letter_Pickup{char_str = "B", rect = {635, 268, 30, 30}}) // Decoy (jump over!)
-		append(letters, Letter_Pickup{char_str = "G", rect = {550, 408, 30, 30}}) // Needed!
-		append(letters, Letter_Pickup{char_str = "T", rect = {160, 548, 30, 30}}) // Decoy (jump over!)
+		cheese := TACO_INGREDIENTS[1]
+		info.goals[0] = Ingredient_Goal{def = cheese, needed = 3}
+		info.goal_count = 1
+		info.has_doors = true
+		info.story_intro = "All doors are locked! Solve the Hangman clue, then check COLD rooms."
+		info.hud_hint = "Grab ONLY the missing letters to unlock doors!"
 
-		// 2 Orange Cheese in Cold Room 1 + 1 Orange Cheese in Cold Room 2!
-		append(list, Item{
-			name = "Orange Cheese", kind = .Orange_Cheese, room = .Cold_Room_1,
-			rect = {330, 490, 28, 26}, is_needed = true,
-			message = "Found Orange Cheese!",
-		})
-		append(list, Item{
-			name = "Orange Cheese", kind = .Orange_Cheese, room = .Cold_Room_1,
-			rect = {540, 415, 28, 26}, is_needed = true,
-			message = "Found Orange Cheese on the shelf!",
-		})
-		append(list, Item{
-			name = "Ice Cube", kind = .Ice_Cube, room = .Cold_Room_1,
-			rect = {710, 490, 28, 28}, is_needed = false,
-			message = "Brrr! An Ice Cube! Definitely a cold room!",
-		})
-		append(list, Item{
-			name = "Orange Cheese", kind = .Orange_Cheese, room = .Cold_Room_2,
-			rect = {535, 415, 28, 26}, is_needed = true,
-			message = "Found Orange Cheese!",
-		})
-		append(list, Item{
-			name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2,
-			rect = {320, 494, 34, 22}, is_needed = false,
-			message = "A Frozen Fish! Not on the taco menu!",
-		})
-		// Misc items in the Hot rooms
-		append(list, Item{
-			name = "Hot Sauce", kind = .Hot_Sauce, room = .Hot_Room_1,
-			rect = {535, 413, 22, 30}, is_needed = false,
-			message = "Hot Sauce! Cheese belongs in a COLD room!",
-		})
-		append(list, Item{
-			name = "Red Pepper", kind = .Red_Pepper, room = .Hot_Room_2,
-			rect = {350, 490, 24, 28}, is_needed = false,
-			message = "Spicy Pepper! Try checking the COLD rooms!",
-		})
+		setup_modular_word_lock(&info.word_lock, letters, cheese, require_order = false)
 
-		return Level_Info{
-			title = "Under The Mountain - Level 3",
-			story_lines = {
-				"Mountain Tacos needs ORANGE CHEESE (Find 3)!",
-				"All doors are locked! Complete the color: O _ A N _ E",
-				"The cheese will be in COLD places once doors open.",
-				"Jump over wrong letters—a mistake restarts the level!",
-			},
-			hud_hint     = "Find ONLY the missing letters for O_AN_E!",
-			needed_name  = "CHEESE",
-			needed_count = 3,
-			has_doors    = true,
-			word_lock = Word_Lock{
-				active        = true,
-				require_order = false, // Hangman: right letters only, any order
-				prompt        = "Cheese color:",
-				word          = {"O", "R", "A", "N", "G", "E", "", ""},
-				revealed      = {true, false, true, true, false, true, false, false},
-				word_len      = 6,
-			},
+		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_1, rect = {320, 488, 30, 28}, goal_index = 0})
+		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_1, rect = {535, 413, 30, 28}, goal_index = 0})
+		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_2, rect = {535, 413, 30, 28}, goal_index = 0})
+
+		append(list, Item{name = "Ice Cube",    kind = .Ice_Cube,    room = .Cold_Room_1, rect = {700, 488, 28, 28}, goal_index = -1, message = "Brrr! An Ice Cube! Definitely COLD!"})
+		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2, rect = {320, 492, 34, 24}, goal_index = -1, message = "Frozen Fish! Not on today's taco menu!"})
+		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_1,  rect = {535, 413, 32, 28}, goal_index = -1, message = "Too hot! Cheese belongs in COLD rooms!"})
+		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_2,  rect = {340, 488, 32, 28}, goal_index = -1, message = "Lava Rock! Check the COLD rooms!"})
+		return
+	}
+
+	// -------------------------------------------------------------------------
+	// LEVEL 4+ (MODULAR RECOMBINATION — n+1 INGREDIENTS EACH LEVEL!)
+	// Level 4 = 2 ingredients, Level 5 = 3, Level 6 = 4, Level 7 = 5, Level 8+ = 6!
+	// -------------------------------------------------------------------------
+	info.has_doors = true
+
+	// Calculate n+1 ingredients (Level 3 had 1 -> Level 4 has 2 -> Level 5 has 3...)
+	max_possible := min(MAX_GOAL_TYPES, len(TACO_INGREDIENTS))
+	num_goals := min(level_num - 2, max_possible)
+
+	// Group available ingredients by climate so each level uses a rich variety of rooms!
+	cold_pool: [16]int; cold_n := 0
+	hot_pool:  [16]int; hot_n  := 0
+	wet_pool:  [16]int; wet_n  := 0
+
+	for def, idx in TACO_INGREDIENTS {
+		switch def.climate {
+		case .Cold: if cold_n < len(cold_pool) { cold_pool[cold_n] = idx; cold_n += 1 }
+		case .Hot:  if hot_n  < len(hot_pool)  { hot_pool[hot_n]   = idx; hot_n  += 1 }
+		case .Wet:  if wet_n  < len(wet_pool)  { wet_pool[wet_n]   = idx; wet_n  += 1 }
 		}
 	}
 
-	// LEVEL 4: Answer the Question IN SEQUENCE! "What color is the lettuce?" -> G -> R -> E -> E -> N
-	// Notice R is placed before G on Floor 1, so you must jump over R & B, grab G first, then come back for R!
-	// All doors are locked until solved; lettuce is distributed across BOTH Wet Rooms!
-	append(letters, Letter_Pickup{char_str = "G", rect = {185, 268, 30, 30}}) // 1st letter!
-	append(letters, Letter_Pickup{char_str = "B", rect = {420, 268, 30, 30}}) // Decoy (jump over!)
-	append(letters, Letter_Pickup{char_str = "R", rect = {620, 268, 30, 30}}) // 2nd letter! (jump over until after G!)
-	append(letters, Letter_Pickup{char_str = "P", rect = {195, 408, 30, 30}}) // Decoy (jump over!)
-	append(letters, Letter_Pickup{char_str = "E", rect = {305, 408, 30, 30}}) // 3rd letter!
-	append(letters, Letter_Pickup{char_str = "E", rect = {635, 408, 30, 30}}) // 4th letter!
-	append(letters, Letter_Pickup{char_str = "N", rect = {170, 548, 30, 30}}) // 5th letter!
-	append(letters, Letter_Pickup{char_str = "A", rect = {420, 548, 30, 30}}) // Decoy (jump over!)
+	shuffle_ints :: proc(arr: []int) {
+		for k := len(arr) - 1; k > 0; k -= 1 {
+			j := rand.int_max(k + 1)
+			arr[k], arr[j] = arr[j], arr[k]
+		}
+	}
+	shuffle_ints(cold_pool[:cold_n])
+	shuffle_ints(hot_pool[:hot_n])
+	shuffle_ints(wet_pool[:wet_n])
 
-	// 2 Green Lettuce in Wet Room 1 + 1 Green Lettuce in Wet Room 2!
-	append(list, Item{
-		name = "Green Lettuce", kind = .Green_Lettuce, room = .Wet_Room_1,
-		rect = {300, 488, 30, 30}, is_needed = true,
-		message = "Found Green Lettuce!",
-	})
-	append(list, Item{
-		name = "Green Lettuce", kind = .Green_Lettuce, room = .Wet_Room_1,
-		rect = {540, 413, 30, 30}, is_needed = true,
-		message = "Found crisp Green Lettuce!",
-	})
-	append(list, Item{
-		name = "Rubber Duck", kind = .Rubber_Duck, room = .Wet_Room_1,
-		rect = {680, 492, 26, 24}, is_needed = false,
-		message = "Quack! A Rubber Duck! Definitely a WET room!",
-	})
-	append(list, Item{
-		name = "Green Lettuce", kind = .Green_Lettuce, room = .Wet_Room_2,
-		rect = {535, 413, 30, 30}, is_needed = true,
-		message = "Found Green Lettuce!",
-	})
-	append(list, Item{
-		name = "Old Bucket", kind = .Old_Bucket, room = .Wet_Room_2,
-		rect = {310, 492, 26, 26}, is_needed = false,
-		message = "A dripping bucket! Check the shelf!",
-	})
-	// Misc items in Cold & Hot rooms
-	append(list, Item{
-		name = "Ice Cube", kind = .Ice_Cube, room = .Cold_Room_1,
-		rect = {520, 490, 28, 28}, is_needed = false,
-		message = "Too cold for lettuce! Try a WET room!",
-	})
-	append(list, Item{
-		name = "Lava Rock", kind = .Lava_Rock, room = .Hot_Room_2,
-		rect = {580, 490, 32, 28}, is_needed = false,
-		message = "Lava Rock! Lettuce needs a WET room!",
-	})
+	// Shuffle climate pick order (Wet/Cold/Hot) and draw round-robin so rooms are well-varied!
+	climate_order := [3]Room_Climate{.Wet, .Cold, .Hot}
+	for k := 2; k > 0; k -= 1 {
+		j := rand.int_max(k + 1)
+		climate_order[k], climate_order[j] = climate_order[j], climate_order[k]
+	}
 
-	return Level_Info{
-		title = "Under The Mountain - Level 4",
-		story_lines = {
-			"Mountain Tacos needs GREEN LETTUCE (Find 3)!",
-			"All doors are locked! QUESTION: What color is the lettuce?",
-			"Spell the answer IN ORDER, then search the WET rooms.",
-			"Jump over wrong/later letters—a mistake resets the level!",
-		},
-		hud_hint     = "Spell the answer IN ORDER to unlock doors!",
-		needed_name  = "LETTUCE",
-		needed_count = 3,
-		has_doors    = true,
-		word_lock = Word_Lock{
-			active        = true,
-			require_order = true, // Spelling: MUST collect letters strictly in sequence!
-			prompt        = "What color is the lettuce?",
-			word          = {"G", "R", "E", "E", "N", "", "", ""},
-			revealed      = {false, false, false, false, false, false, false, false},
-			word_len      = 5,
-		},
+	c_i, h_i, w_i := 0, 0, 0
+	for round in 0 ..< 6 {
+		if info.goal_count >= num_goals { break }
+		for cl in climate_order {
+			if info.goal_count >= num_goals { break }
+			picked := -1
+			switch cl {
+			case .Cold: if c_i < cold_n { picked = cold_pool[c_i]; c_i += 1 }
+			case .Hot:  if h_i < hot_n  { picked = hot_pool[h_i];  h_i += 1 }
+			case .Wet:  if w_i < wet_n  { picked = wet_pool[w_i];  w_i += 1 }
+			}
+			if picked >= 0 {
+				info.goals[info.goal_count] = Ingredient_Goal{
+					def    = TACO_INGREDIENTS[picked],
+					needed = ITEMS_PER_GOAL,
+				}
+				info.goal_count += 1
+			}
+		}
+	}
+
+	// Setup ONE modular Word Lock per level!
+	// Even levels (4, 6, 8...) = Spell-in-Order! Odd levels (5, 7, 9...) = Hangman!
+	require_order := (level_num % 2 == 0)
+	lead_def := info.goals[0].def
+	setup_modular_word_lock(&info.word_lock, letters, lead_def, require_order)
+
+	if require_order {
+		info.story_intro = "Unlock doors by spelling the answer IN ORDER, then gather all items!"
+		info.hud_hint = "Spell the answer IN ORDER to unlock doors!"
+	} else {
+		info.story_intro = "Unlock doors by solving the Hangman clue, then gather all items!"
+		info.hud_hint = "Find ONLY the missing letters to unlock doors!"
+	}
+
+	// Prepare 6 spawn slots per climate (3 in Room 1 + 3 in Room 2) and shuffle them
+	cold_slots := [6]Room_Slot{
+		{.Cold_Room_1, {300, 486}}, {.Cold_Room_1, {535, 411}}, {.Cold_Room_1, {695, 486}},
+		{.Cold_Room_2, {300, 486}}, {.Cold_Room_2, {535, 411}}, {.Cold_Room_2, {695, 486}},
+	}
+	hot_slots := [6]Room_Slot{
+		{.Hot_Room_1, {300, 486}}, {.Hot_Room_1, {535, 411}}, {.Hot_Room_1, {695, 486}},
+		{.Hot_Room_2, {300, 486}}, {.Hot_Room_2, {535, 411}}, {.Hot_Room_2, {695, 486}},
+	}
+	wet_slots := [6]Room_Slot{
+		{.Wet_Room_1, {300, 486}}, {.Wet_Room_1, {535, 411}}, {.Wet_Room_1, {695, 486}},
+		{.Wet_Room_2, {300, 486}}, {.Wet_Room_2, {535, 411}}, {.Wet_Room_2, {695, 486}},
+	}
+
+	shuffle_slots :: proc(s: []Room_Slot) {
+		for k := len(s) - 1; k > 0; k -= 1 {
+			j := rand.int_max(k + 1)
+			s[k], s[j] = s[j], s[k]
+		}
+	}
+	shuffle_slots(cold_slots[:])
+	shuffle_slots(hot_slots[:])
+	shuffle_slots(wet_slots[:])
+
+	cold_used, hot_used, wet_used := 0, 0, 0
+
+	// Place all needed ingredients into rooms matching their climate!
+	for g_idx in 0 ..< info.goal_count {
+		goal := info.goals[g_idx]
+		for _ in 0 ..< goal.needed {
+			slot: Room_Slot
+			placed := false
+
+			switch goal.def.climate {
+			case .Cold:
+				if cold_used < len(cold_slots) { slot = cold_slots[cold_used]; cold_used += 1; placed = true }
+			case .Hot:
+				if hot_used < len(hot_slots) { slot = hot_slots[hot_used]; hot_used += 1; placed = true }
+			case .Wet:
+				if wet_used < len(wet_slots) { slot = wet_slots[wet_used]; wet_used += 1; placed = true }
+			}
+
+			if placed {
+				append(list, Item{
+					name       = goal.def.name,
+					kind       = goal.def.kind,
+					room       = slot.room,
+					rect       = {slot.pos.x, slot.pos.y, 30, 30},
+					goal_index = g_idx,
+				})
+			}
+		}
+	}
+
+	// Sprinkle fun thematic misc items into leftover empty spots!
+	if cold_used < len(cold_slots) {
+		s := cold_slots[cold_used]; cold_used += 1
+		append(list, Item{name = "Ice Cube", kind = .Ice_Cube, room = s.room, rect = {s.pos.x, s.pos.y, 28, 28}, goal_index = -1, message = "Brrr! An Ice Cube! Definitely a COLD room!"})
+	}
+	if cold_used < len(cold_slots) {
+		s := cold_slots[cold_used]; cold_used += 1
+		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = s.room, rect = {s.pos.x, s.pos.y + 4, 34, 24}, goal_index = -1, message = "A Frozen Fish! Not on today's taco list!"})
+	}
+	if hot_used < len(hot_slots) {
+		s := hot_slots[hot_used]; hot_used += 1
+		append(list, Item{name = "Lava Rock", kind = .Lava_Rock, room = s.room, rect = {s.pos.x, s.pos.y, 32, 28}, goal_index = -1, message = "Glowing Lava Rock! Definitely a HOT room!"})
+	}
+	if wet_used < len(wet_slots) {
+		s := wet_slots[wet_used]; wet_used += 1
+		append(list, Item{name = "Rubber Duck", kind = .Rubber_Duck, room = s.room, rect = {s.pos.x, s.pos.y + 4, 28, 24}, goal_index = -1, message = "Quack! Rubber Duck! Definitely a WET room!"})
+	}
+	if wet_used < len(wet_slots) {
+		s := wet_slots[wet_used]; wet_used += 1
+		append(list, Item{name = "Old Bucket", kind = .Old_Bucket, room = s.room, rect = {s.pos.x, s.pos.y + 2, 28, 26}, goal_index = -1, message = "A dripping bucket! Check the other WET room too!"})
+	}
+}
+
+// =============================================================================
+// UI SCREENS & DRAWING HELPERS (Large Readable Fonts, High-Contrast Dark Mode!)
+// =============================================================================
+
+draw_briefing_screen :: proc(info: ^Level_Info) {
+	k2.draw_rect({0, 0, SCREEN_W, SCREEN_H}, DUNGEON_BG)
+
+	card := k2.Rect{32, 28, SCREEN_W - 64, SCREEN_H - 56}
+	k2.draw_rect({card.x - 3, card.y - 3, card.w + 6, card.h + 6}, {150, 125, 78, 255})
+	k2.draw_rect(card, {38, 40, 56, 255})
+
+	// Title
+	k2.draw_text(get_level_title(info), {68, 52}, 38, k2.YELLOW)
+	k2.draw_rect({card.x + 28, 102, card.w - 56, 3}, {150, 125, 78, 255})
+
+	// Story intro line
+	k2.draw_text(info.story_intro, {60, 122}, 23, k2.WHITE)
+
+	// Shopping List Box (cleanly supports 1 to 6+ modular ingredients!)
+	box := k2.Rect{card.x + 28, 168, card.w - 56, 224}
+	k2.draw_rect({box.x - 2, box.y - 2, box.w + 4, box.h + 4}, {110, 105, 130, 255})
+	k2.draw_rect(box, {24, 26, 38, 255})
+
+	header := fmt.tprintf("TACO ORDER (%d ingredient type%s):", info.goal_count, info.goal_count == 1 ? "" : "s")
+	k2.draw_text(header, {box.x + 20, box.y + 14}, 25, k2.YELLOW)
+
+	if info.goal_count <= 3 {
+		// 1 spacious column for 1-3 ingredients
+		for i in 0 ..< info.goal_count {
+			g := info.goals[i]
+			row_y := box.y + 58 + f32(i) * 48
+			room_hint := "MAIN DUNGEON" if !info.has_doors else fmt.tprintf("%s ROOMS", climate_tag(g.def.climate))
+			line := fmt.tprintf("- %dx %s", g.needed, g.def.name)
+			k2.draw_text(line, {box.x + 26, row_y}, 25, k2.WHITE)
+			k2.draw_text(fmt.tprintf("(%s)", room_hint), {box.x + 365, row_y}, 24, climate_color(g.def.climate))
+		}
+	} else {
+		// 2 tidy columns for 4-6 ingredients!
+		for i in 0 ..< info.goal_count {
+			g := info.goals[i]
+			col := i / 3
+			row := i % 3
+			col_x := box.x + 22 + f32(col) * 350
+			row_y := box.y + 58 + f32(row) * 48
+			line := fmt.tprintf("%dx %s", g.needed, g.def.name)
+			k2.draw_text(line, {col_x, row_y}, 22, k2.WHITE)
+			k2.draw_text(fmt.tprintf("[%s]", climate_tag(g.def.climate)), {col_x + 215, row_y}, 22, climate_color(g.def.climate))
+		}
+	}
+
+	// Door Unlock preview (Level 3+)
+	if info.word_lock.active {
+		if info.word_lock.require_order {
+			lock_msg := fmt.tprintf("DOOR LOCK: \"%s\" (Spell IN ORDER!)", info.word_lock.prompt)
+			k2.draw_text(lock_msg, {60, 418}, 23, COLOR_COLD_TAG)
+		} else {
+			lock_msg := fmt.tprintf("DOOR LOCK: Hangman -- %s (Jump over wrong letters!)", info.word_lock.prompt)
+			k2.draw_text(lock_msg, {60, 418}, 23, COLOR_COLD_TAG)
+		}
+	} else {
+		k2.draw_text("Jump over rolling barrels and bring everything back up!", {60, 418}, 23, COLOR_COLD_TAG)
+	}
+
+	// Controls + bright YELLOW start prompt (much clearer than green on dark!)
+	k2.draw_text("ARROWS / WASD: Move, Climb, Enter Doors   |   SPACE: Jump", {60, 472}, 22, {210, 214, 230, 255})
+	k2.draw_text("Press SPACE to start!", {245, 530}, 34, k2.YELLOW)
+}
+
+draw_complete_screen :: proc(info: ^Level_Info) {
+	k2.draw_rect({0, 0, SCREEN_W, SCREEN_H}, DUNGEON_BG)
+
+	card := k2.Rect{55, 85, SCREEN_W - 110, SCREEN_H - 170}
+	k2.draw_rect({card.x - 4, card.y - 4, card.w + 8, card.h + 8}, k2.YELLOW)
+	k2.draw_rect(card, {34, 48, 52, 255})
+
+	k2.draw_text("CONGRATULATIONS!", {215, 130}, 42, k2.YELLOW)
+
+	found_all, needed_all := total_goal_progress(info)
+	done_msg := fmt.tprintf("You brought all %d taco ingredients back!", needed_all)
+	_ = found_all
+	k2.draw_text(done_msg, {125, 220}, 28, k2.WHITE)
+	k2.draw_text("Mountain Tacos is ready for the lunch rush!", {115, 274}, 27, COLOR_WET_TAG)
+
+	next_num := info.level_num + 1
+	next_types := 1 if next_num <= 3 else min(next_num - 2, min(MAX_GOAL_TYPES, len(TACO_INGREDIENTS)))
+	preview := fmt.tprintf("Up Next: Level %d (%d ingredient type%s!)", next_num, next_types, next_types == 1 ? "" : "s")
+	k2.draw_text(preview, {165, 350}, 26, COLOR_COLD_TAG)
+
+	next_msg := fmt.tprintf("Press SPACE for Level %d!", next_num)
+	k2.draw_text(next_msg, {225, 430}, 34, k2.YELLOW)
+}
+
+// Bottom Taco Order Checklist bar tucked cleanly inside the bottom stone floor (y = 586..640)!
+draw_goal_checklist :: proc(info: ^Level_Info) {
+	k2.draw_rect({0, 584, SCREEN_W, 56}, {18, 18, 28, 255})
+	k2.draw_rect({0, 584, SCREEN_W, 2}, {150, 125, 78, 255})
+
+	if info.goal_count <= 3 {
+		// 1 spacious row of up to 3 ingredients (size 22!)
+		col_w := f32(SCREEN_W - 24) / f32(max(info.goal_count, 1))
+		for i in 0 ..< info.goal_count {
+			g := info.goals[i]
+			x := 14 + f32(i) * col_w
+			y := f32(601)
+			done := g.found >= g.needed
+
+			if info.has_doors {
+				tag := fmt.tprintf("[%s]", climate_tag(g.def.climate))
+				k2.draw_text(tag, {x, y}, 21, climate_color(g.def.climate))
+				x += 78
+			}
+
+			txt := fmt.tprintf("%s %d/%d", g.def.short_name, g.found, g.needed)
+			col := k2.YELLOW if done else k2.WHITE
+			k2.draw_text(txt, {x, y}, 22, col)
+		}
+	} else {
+		// 2 neat rows of 3 columns (supports 4, 5, or 6 ingredients with big 21px text!)
+		for i in 0 ..< info.goal_count {
+			g := info.goals[i]
+			row := i / 3
+			col := i % 3
+			x := 14 + f32(col) * 276
+			y := f32(589 + row * 25)
+			done := g.found >= g.needed
+
+			tag := fmt.tprintf("[%s]", climate_tag(g.def.climate))
+			k2.draw_text(tag, {x, y}, 20, climate_color(g.def.climate))
+
+			txt := fmt.tprintf("%s %d/%d", g.def.short_name, g.found, g.needed)
+			col_txt := k2.YELLOW if done else k2.WHITE
+			k2.draw_text(txt, {x + 74, y}, 21, col_txt)
+		}
 	}
 }
 
@@ -869,18 +1330,25 @@ is_word_lock_solved :: proc(lock: Word_Lock) -> bool {
 	return true
 }
 
-// Locks ALL dungeon doors while the word puzzle is active & unsolved
 is_door_locked :: proc(lock: Word_Lock) -> bool {
 	return lock.active && !is_word_lock_solved(lock)
 }
 
 draw_word_lock_banner :: proc(lock: Word_Lock) {
 	solved := is_word_lock_solved(lock)
-	bg := k2.Color{28, 65, 42, 235} if solved else k2.Color{38, 34, 58, 235}
-	k2.draw_rect({175, 58, 535, 44}, bg)
-	k2.draw_text(lock.prompt, {190, 69}, 20, k2.WHITE)
+	bg := k2.Color{48, 52, 34, 240} if solved else k2.Color{38, 34, 58, 240}
+	border := k2.YELLOW if solved else k2.Color{140, 125, 180, 255}
 
-	// Find the index of the next blank (used to highlight sequence in require_order mode)
+	k2.draw_rect({138, 58, 688, 48}, border)
+	k2.draw_rect({140, 60, 684, 44}, bg)
+
+	if solved {
+		k2.draw_text("DOORS UNLOCKED! Search the rooms!", {265, 70}, 25, k2.YELLOW)
+		return
+	}
+
+	k2.draw_text(lock.prompt, {154, 70}, 23, k2.WHITE)
+
 	next_blank_idx := -1
 	for i in 0 ..< lock.word_len {
 		if !lock.revealed[i] {
@@ -889,18 +1357,20 @@ draw_word_lock_banner :: proc(lock: Word_Lock) {
 		}
 	}
 
-	start_x: f32 = 475
+	// Right-align the letter slots cleanly inside the banner
+	start_x := f32(805) - f32(lock.word_len) * 32
 	for i in 0 ..< lock.word_len {
-		x := start_x + f32(i) * 26
+		x := start_x + f32(i) * 32
 		if lock.revealed[i] {
-			k2.draw_text(lock.word[i], {x, 67}, 24, k2.GREEN)
+			// Bright YELLOW for revealed letters (crisp & visible on dark!)
+			k2.draw_text(lock.word[i], {x, 68}, 28, k2.YELLOW)
 		} else if lock.require_order && i == next_blank_idx {
-			// Highlight the exact NEXT letter slot to spell!
-			k2.draw_text("_", {x, 67}, 24, k2.YELLOW)
-			k2.draw_rect({x - 1, 95, 18, 3}, k2.YELLOW)
+			// Highlight the exact NEXT letter slot in bright sky-blue!
+			k2.draw_text("_", {x, 68}, 28, COLOR_COLD_TAG)
+			k2.draw_rect({x - 2, 98, 22, 3}, COLOR_COLD_TAG)
 		} else {
-			col := k2.Color{150, 150, 175, 255} if lock.require_order else k2.YELLOW
-			k2.draw_text("_", {x, 67}, 24, col)
+			col := k2.Color{165, 168, 195, 255} if lock.require_order else k2.WHITE
+			k2.draw_text("_", {x, 68}, 28, col)
 		}
 	}
 }
@@ -940,15 +1410,14 @@ apply_platform_physics :: proc(
 draw_door :: proc(r: k2.Rect, label: string, frame_col, inside_col: k2.Color, locked := false) {
 	k2.draw_rect({r.x - 6, r.y - 6, r.w + 12, r.h + 6}, frame_col)
 	k2.draw_rect(r, inside_col)
-	k2.draw_circle({r.x + r.w - 12, r.y + r.h/2 + 4}, 4, k2.YELLOW)
-	k2.draw_rect({r.x + 4, r.y + 6, r.w - 8, 22}, {235, 225, 200, 255})
-	k2.draw_text(label, {r.x + 12, r.y + 9}, 16, k2.BLACK)
+	k2.draw_circle({r.x + r.w - 12, r.y + r.h/2 + 6}, 4, k2.YELLOW)
+	k2.draw_rect({r.x + 4, r.y + 6, r.w - 8, 26}, {242, 232, 206, 255})
+	k2.draw_text(label, {r.x + 11, r.y + 8}, 22, k2.BLACK)
 
-	// Draw a little red/gold padlock if this door is locked!
 	if locked {
-		k2.draw_rect({r.x + 25, r.y + 42, 22, 18}, {235, 70, 70, 255})
-		k2.draw_rect({r.x + 29, r.y + 34, 14, 10}, k2.YELLOW)
-		k2.draw_rect({r.x + 33, r.y + 38, 6,  6},  inside_col)
+		k2.draw_rect({r.x + 30, r.y + 44, 22, 18}, {235, 75, 75, 255})
+		k2.draw_rect({r.x + 34, r.y + 36, 14, 10}, k2.YELLOW)
+		k2.draw_rect({r.x + 38, r.y + 40, 6,  6},  inside_col)
 	}
 }
 
@@ -956,28 +1425,46 @@ draw_item :: proc(item: Item) {
 	r := item.rect
 	switch item.kind {
 	case .Blue_Corn:
-		k2.draw_rect(r, {60, 140, 255, 255})
-		k2.draw_rect({r.x + 5,  r.y + 6,  5, 5}, {175, 225, 255, 255})
-		k2.draw_rect({r.x + 15, r.y + 15, 5, 5}, {175, 225, 255, 255})
+		k2.draw_rect(r, {65, 145, 255, 255})
+		k2.draw_rect({r.x + 5,  r.y + 6,  6, 6}, {180, 228, 255, 255})
+		k2.draw_rect({r.x + 15, r.y + 16, 6, 6}, {180, 228, 255, 255})
 	case .Orange_Cheese:
-		k2.draw_rect(r, {255, 165, 30, 255})
-		k2.draw_circle({r.x + 9,  r.y + 10}, 3, {210, 120, 10, 255})
-		k2.draw_circle({r.x + 19, r.y + 18}, 4, {210, 120, 10, 255})
+		k2.draw_rect(r, {255, 168, 32, 255})
+		k2.draw_circle({r.x + 10, r.y + 10}, 3, {205, 115, 10, 255})
+		k2.draw_circle({r.x + 20, r.y + 19}, 4, {205, 115, 10, 255})
+	case .Purple_Onion:
+		k2.draw_circle({r.x + 15, r.y + 16}, 14, {168, 72, 218, 255})
+		k2.draw_circle({r.x + 15, r.y + 16}, 8,  {218, 155, 248, 255})
+		k2.draw_rect({r.x + 12, r.y - 4, 6, 7}, {110, 200, 90, 255})
+	case .Red_Pepper:
+		k2.draw_rect(r, {240, 58, 58, 255})
+		k2.draw_rect({r.x + 11, r.y - 5, 7, 7}, {75, 205, 85, 255})
+	case .Hot_Sauce:
+		k2.draw_rect({r.x + 4, r.y + 4, r.w - 8, r.h - 4}, {225, 42, 32, 255})
+		k2.draw_rect({r.x + 9, r.y - 6, r.w - 18, 10}, k2.YELLOW)
+		k2.draw_rect({r.x + 7, r.y + 13, r.w - 14, 8}, {255, 220, 120, 255})
+	case .White_Beans:
+		k2.draw_circle({r.x + 9,  r.y + 19}, 8, {242, 236, 220, 255})
+		k2.draw_circle({r.x + 21, r.y + 19}, 8, {242, 236, 220, 255})
+		k2.draw_circle({r.x + 15, r.y + 10}, 8, {252, 248, 235, 255})
 	case .Green_Lettuce:
-		k2.draw_circle({r.x + 15, r.y + 15}, 14, {60, 210, 90, 255})
-		k2.draw_circle({r.x + 10, r.y + 12}, 8,  {110, 240, 130, 255})
+		k2.draw_circle({r.x + 15, r.y + 15}, 14, {62, 210, 92, 255})
+		k2.draw_circle({r.x + 10, r.y + 12}, 8,  {125, 242, 142, 255})
+	case .Yellow_Lemon:
+		k2.draw_circle({r.x + 15, r.y + 16}, 13, {252, 222, 52, 255})
+		k2.draw_rect({r.x + 1,  r.y + 12, 6, 8}, {252, 222, 52, 255})
+		k2.draw_rect({r.x + 23, r.y + 12, 6, 8}, {252, 222, 52, 255})
+		k2.draw_rect({r.x + 14, r.y + 1,  8, 5}, {75, 205, 85, 255})
+	case .Pink_Radish:
+		k2.draw_circle({r.x + 15, r.y + 17}, 12, {245, 96, 152, 255})
+		k2.draw_circle({r.x + 15, r.y + 24}, 5,  {250, 238, 242, 255})
+		k2.draw_rect({r.x + 10, r.y - 3, 10, 8}, {75, 205, 85, 255})
 	case .Ice_Cube:
 		k2.draw_rect(r, {175, 235, 255, 255})
 		k2.draw_rect({r.x + 4, r.y + 4, 8, 8}, k2.WHITE)
 	case .Frozen_Fish:
 		k2.draw_rect(r, {140, 200, 235, 255})
 		k2.draw_circle({r.x + 8, r.y + 8}, 3, k2.BLACK)
-	case .Red_Pepper:
-		k2.draw_rect(r, {235, 55, 55, 255})
-		k2.draw_rect({r.x + 9, r.y - 5, 6, 6}, {60, 190, 70, 255})
-	case .Hot_Sauce:
-		k2.draw_rect(r, {220, 40, 30, 255})
-		k2.draw_rect({r.x + 6, r.y - 8, 10, 8}, k2.YELLOW)
 	case .Lava_Rock:
 		k2.draw_circle({r.x + 16, r.y + 14}, 14, {90, 40, 35, 255})
 		k2.draw_circle({r.x + 16, r.y + 14}, 7,  {255, 130, 30, 255})
@@ -987,7 +1474,7 @@ draw_item :: proc(item: Item) {
 	case .Rubber_Duck:
 		k2.draw_rect({r.x, r.y + 8, 22, 14}, k2.YELLOW)
 		k2.draw_circle({r.x + 18, r.y + 7}, 7, k2.YELLOW)
-		k2.draw_rect({r.x + 23, r.y + 6, 6, 4}, {255, 130, 20, 255}) // Beak
+		k2.draw_rect({r.x + 23, r.y + 6, 6, 4}, {255, 130, 20, 255})
 	}
 }
 
