@@ -13,7 +13,7 @@ import k2 "karl2d" // Adjust import path if karl2d is in a subfolder
 // SECTION 1: STUDENT WORKSHOP — EDIT & ADD YOUR OWN WORDS & OBJECTS HERE!
 // ============================================================================
 
-// --- Virtual Game Board Size (auto-scales to fit ANY window or HiDPI screen!) ---
+// === Virtual Game Board Size (auto-scales to fit ANY window or HiDPI screen!) ===
 GAME_W    :: 950 // 19 columns * 50 pixels
 GAME_H    :: 670 // 12 grid rows (600px) + 70px Detective Notebook footer
 GRID_SIZE :: 50
@@ -37,7 +37,7 @@ ACTIVE_LANE_ROWS := [NUM_ACTIVE_LANES]int{3, 4, 6, 7, 9}
 // Characters used as wrong/decoy tiles on the letter roads
 DECOY_POOL := "abcdefghijklmnopqrstuvwxyz0123456789"
 
-// --- DARK MODE COLOR PALETTE (Red, Green, Blue, Alpha from 0 to 255) ---
+// === DARK MODE COLOR PALETTE (Red, Green, Blue, Alpha from 0 to 255) ===
 // STUDENT CHALLENGE: Try changing these colors to make a sunset or snow theme!
 COLOR_BG_DARK      :: k2.Color{16, 20, 30, 255}    // Deep midnight background
 COLOR_HEADER_BG    :: k2.Color{24, 30, 44, 255}    // Top & bottom bar slate
@@ -72,7 +72,7 @@ COLOR_GOOD_TEXT    :: k2.Color{118, 234, 142, 255}
 COLOR_HINT_TEXT    :: k2.Color{250, 220, 116, 255}
 COLOR_ERROR_TEXT   :: k2.Color{255, 126, 116, 255}
 
-// --- River Object Colors & Shapes ---
+// === River Object Colors & Shapes ===
 // Try adding your own shape here and drawing it inside `draw_river_item`!
 River_Shape :: enum {
 	Log,       // Simple brown rectangle with wood grain
@@ -137,7 +137,7 @@ RIVER_OBJECTS := [?]River_Object_Def{
 	},
 }
 
-// --- Mad-Lib Headline Word Lists/Arrays ---
+// === Mad-Lib Headline Word Lists/Arrays ===
 // Form 1: "{A/An} {color} {animal} eats {a/an} {taste} {food}."
 // Form 2: "{A/An} {adjective} {animal} {verb} on the {noun}."
 //
@@ -173,7 +173,7 @@ HEADLINE_VERBS := [?]string{
 
 HEADLINE_NOUNS := [?]string{
 	"table", "bridge", "carpet", "rocket", "ladder",
-	"pillow", "island", "wagon", "castle", "bench",
+	"pillow", "island", "school", "castle", "bench",
 }
 
 
@@ -184,7 +184,7 @@ HEADLINE_NOUNS := [?]string{
 Game_Screen :: enum {
 	Story_Intro,      // Opening story page
 	Playing,          // Exploring the forest
-	Headline_Printed, // Level complete! Front page celebration
+	Headline_Printed, // Level complete. Front page celebration
 }
 
 Lane_Kind :: enum {
@@ -532,7 +532,7 @@ generate_level :: proc(game: ^Game_State) {
 	set_feedback(
 		game,
 		COLOR_HINT_TEXT,
-		"Find the missing letters! Cross rivers on %s %s.",
+		"Find the missing letters. Cross rivers on %s %s.",
 		game.level.safe_river_obj.color_name,
 		game.level.safe_river_obj.object_name,
 	)
@@ -614,9 +614,9 @@ collect_letter :: proc(game: ^Game_State, collected: rune) {
 
 	left := count_remaining_blanks(&game.level)
 	if left == 0 {
-		set_feedback(game, COLOR_GOOD_TEXT, "Headline fixed! Hop into the OPEN Newsroom Door at the top!")
+		set_feedback(game, COLOR_GOOD_TEXT, "Headline fixed! Hop into the OPEN Newsroom Door at the top.")
 	} else {
-		set_feedback(game, COLOR_GOOD_TEXT, "Great catch! Found '%r' -- %d blank(s) left!", collected, left)
+		set_feedback(game, COLOR_GOOD_TEXT, "Good Jorb! Found '%r': %d blank(s) left.", collected, left)
 	}
 }
 
@@ -643,9 +643,9 @@ handle_player_input :: proc(game: ^Game_State) {
 			// Only allow entering the Newsroom Door gap in the middle!
 			in_door_gap := center_x >= CLEARING_LEFT_X && center_x <= CLEARING_RIGHT_X
 			if !in_door_gap {
-				set_feedback(game, COLOR_HINT_TEXT, "Pine trees block the way! Aim for the Newsroom Door.")
+				set_feedback(game, COLOR_HINT_TEXT, "Pine trees block your way. Aim for the Newsroom Door.")
 			} else if count_remaining_blanks(&game.level) > 0 {
-				set_feedback(game, COLOR_HINT_TEXT, "Door is LOCKED! Find all missing letters first.")
+				set_feedback(game, COLOR_HINT_TEXT, "Oh No! The Door is LOCKED! Find all missing letters first.")
 			} else {
 				p.row = next_row
 			}
@@ -688,7 +688,7 @@ handle_player_input :: proc(game: ^Game_State) {
 	// Handy classroom shortcuts: R = Retry current headline, N = New headline
 	if k2.key_went_down(.R) {
 		reset_level_attempt(game)
-		set_feedback(game, COLOR_HINT_TEXT, "Reset to the forest trail! Try again.")
+		set_feedback(game, COLOR_HINT_TEXT, "Reset to the forest trail. Try again.")
 	}
 	if k2.key_went_down(.N) {
 		generate_level(game)
@@ -761,7 +761,7 @@ update_playing :: proc(game: ^Game_State, dt: f32) {
 				new_center := game.player.x + game.player.w * 0.5
 				if new_center < 0 || new_center > f32(GAME_W) {
 					reset_level_attempt(game)
-					set_feedback(game, COLOR_ERROR_TEXT, "Drifted downstream! Jump off before the edge.")
+					set_feedback(game, COLOR_ERROR_TEXT, "Drifted downstream: Jump off before the edge.")
 				}
 			} else if hit_unsafe {
 				safe := game.level.safe_river_obj
@@ -770,7 +770,7 @@ update_playing :: proc(game: ^Game_State, dt: f32) {
 				set_feedback(
 					game,
 					COLOR_ERROR_TEXT,
-					"Avoid %s %s! Cross on %s %s.",
+					"Avoid %s %s. Cross on %s %s.",
 					bad.color_name, bad.object_name,
 					safe.color_name, safe.object_name,
 				)
@@ -780,7 +780,7 @@ update_playing :: proc(game: ^Game_State, dt: f32) {
 				set_feedback(
 					game,
 					COLOR_ERROR_TEXT,
-					"Splash! Hop onto %s %s to cross the river!",
+					"Splash! Hop onto %s %s to cross the river.",
 					safe.color_name, safe.object_name,
 				)
 			}
@@ -807,7 +807,7 @@ update_playing :: proc(game: ^Game_State, dt: f32) {
 						set_feedback(
 							game,
 							COLOR_ERROR_TEXT,
-							"Oops! '%r' is not a missing letter -- headline reset!",
+							"Oops... '%r' is not a missing letter -> Headline Reset",
 							wrong_char,
 						)
 					}
@@ -1064,7 +1064,7 @@ draw_story_screen :: proc() {
 
 // Draws the main forest puzzle gameplay screen
 draw_playing_screen :: proc(game: ^Game_State) {
-	// --- 1. Draw Background ONLY inside the Playable Forest Area ---
+	// === 1. Draw Background ONLY inside the Playable Forest Area ===
 	forest_top_y := f32(TOP_WOODS_ROW) * GRID_SIZE
 	forest_h     := f32(BOTTOM_WOODS_ROW - TOP_WOODS_ROW + 1) * GRID_SIZE
 	k2.draw_rect({0, forest_top_y, f32(GAME_W), forest_h}, COLOR_GRASS_SAFE)
@@ -1102,7 +1102,7 @@ draw_playing_screen :: proc(game: ^Game_State) {
 		}
 	}
 
-	// --- 2. Draw Pine Trees (Top & Bottom Woods) and Newsroom Door ---
+	// === 2. Draw Pine Trees (Top & Bottom Woods) and Newsroom Door ===
 	total_cols :: GAME_W / GRID_SIZE
 	for col in 0 ..< total_cols {
 		col_x := col * GRID_SIZE
@@ -1122,7 +1122,7 @@ draw_playing_screen :: proc(game: ^Game_State) {
 	blanks_left := count_remaining_blanks(&game.level)
 	draw_newsroom_door(blanks_left == 0)
 
-	// --- 3. Draw Our Detective ---
+	// === 3. Draw Our Detective ===
 	draw_detective(game.player)
 
 	// Brief red border flash if the player just made a mistake
@@ -1134,7 +1134,7 @@ draw_playing_screen :: proc(game: ^Game_State) {
 		k2.draw_rect({f32(GAME_W) - 8, 100, 8, 500}, flash)
 	}
 
-	// --- 4. Top GUI Rows (Row 0: River Rule & Edition, Row 1: Redacted Headline) ---
+	// === 4. Top GUI Rows (Row 0: River Rule & Edition, Row 1: Redacted Headline) ===
 	// Row 0: Instruction & River Clue Header
 	k2.draw_rect({0, 0, f32(GAME_W), GRID_SIZE}, COLOR_HEADER_BG)
 
@@ -1162,7 +1162,7 @@ draw_playing_screen :: proc(game: ^Game_State) {
 	quoted_headline := fmt.tprintf("\"%s\"", visible_headline)
 	k2.draw_text(quoted_headline, {24, GRID_SIZE + 10}, 30, COLOR_ACCENT_GOLD)
 
-	// --- 5. Bottom Detective Notebook Footer (70px tall, 2 spacious readable lines!) ---
+	// === 5. Bottom Detective Notebook Footer (70px tall, 2 spacious readable lines!) ===
 	footer_y := f32((BOTTOM_WOODS_ROW + 1) * GRID_SIZE) // y = 600
 	footer_h := f32(GAME_H) - footer_y                   // 70px tall
 	k2.draw_rect({0, footer_y, f32(GAME_W), footer_h}, COLOR_HEADER_BG)
@@ -1220,7 +1220,7 @@ main :: proc() {
 	for k2.update() {
 		dt := k2.get_frame_time()
 
-		// --- UPDATE ---
+		// === UPDATE ===
 		switch game.screen {
 		case .Story_Intro:
 			if k2.key_went_down(.Space) || k2.key_went_down(.Enter) {
@@ -1238,7 +1238,7 @@ main :: proc() {
 			}
 		}
 
-		// --- DRAW ---
+		// === DRAW ===
 		// Clear the whole window dark, then scale & center our virtual board cleanly
 		k2.clear(COLOR_BG_DARK)
 		k2.set_camera(make_fit_camera())
