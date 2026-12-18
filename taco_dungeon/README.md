@@ -1,4 +1,6 @@
-# Restaurant Dungeon: Under The Mountain 🌮⛰️
+# Restaurant Dungeon: "Under The Mountain" 🌮⛰️
+
+*See Modding-Guides below; thoughtful software-development is a primary aim.*
 
 **Restaurant Dungeon**, an educational 2D platformer built with **Odin** and **Karl2D** (using Gemini Neon).
 
@@ -233,3 +235,225 @@ Once both levels work, pick any quest below to make the game uniquely yours!
 | Build text with a number inside | `msg := fmt.tprintf("Corn: %d", corn_found)` |
 
 Have fun building, experimenting, and inventing new dungeons!
+
+
+---
+
+
+# Modding Guide 2
+
+*Educational Spelling & Puzzle Games in Odin + Karl2D*
+
+Welcome, Junior Game Developer!
+
+This folder contains two mini-games built with the **Odin** programming language and the **Karl2D** graphics library. Both games are designed like LEGO kits: you can play them right away, **and** you can open the code to add your own silly foods, animals, colors, river rafts, and spelling puzzles!
+
+* **Newspaper Detective** (`news.odin`) — A storm blew today's headlines into a wild forest! Hop across color-coded rivers, dodge wrong letters, and collect the missing letters to print the newspaper.
+* **Taco Dungeon** (`taco_dungeon.odin`) — Mountain Tacos ran out of ingredients! Solve word locks to open the **HOT**, **COLD**, and **WET** rooms, dodge rolling barrels, and collect more and more ingredients as you climb through deeper levels.
+
+---
+
+## How to Run a Game
+
+Open a terminal inside the game's folder and type:
+
+```bash
+odin run .
+```
+
+### Controls
+* **Move / Climb / Enter Doors:** Arrow Keys or `W A S D`
+* **Jump (Taco Dungeon) / Start:** `Space`
+* **New Random Puzzle:** Press `N` (works anytime in Newspaper Detective, and on Level 4+ in Taco Dungeon!)
+* **Retry Current Puzzle (Newspaper Detective):** Press `R`
+
+> **Quick Testing Tip (Taco Dungeon):** Want to jump straight to the endless modular levels without playing Levels 1–3 first? Open `taco_dungeon.odin`, find `START_LEVEL :: 1` near the top, and change `1` to `4`, `5`, or `6`!
+
+---
+
+## Quest 1 (Easy): Add New Food & Story Words to Newspaper Detective
+
+Open `news.odin` and look near the top for **SECTION 1: STUDENT WORKSHOP**.
+
+You will see word lists that look like this:
+
+```odin
+HEADLINE_FOODS := [?]string{
+	"apple", "banana", "pizza", "taco", "melon",
+	"cookie", "carrot", "pretzel", "mango", "donut",
+}
+```
+
+### Try It!
+1. Pick any list (`HEADLINE_FOODS`, `HEADLINE_ANIMALS`, `HEADLINE_COLORS`, `HEADLINE_TASTES`, `HEADLINE_ADJECTIVES`, `HEADLINE_VERBS`, or `HEADLINE_NOUNS`).
+2. Add your own words inside quotes `"..."`, separated by commas `,`:
+
+```odin
+HEADLINE_FOODS := [?]string{
+	"apple", "banana", "pizza", "taco", "melon",
+	"cookie", "carrot", "pretzel", "mango", "donut",
+	"burrito", "waffle", "pickle", "noodle",
+}
+```
+
+3. Save the file and run `odin run .` — press `N` a few times until you spot your new headline!
+
+> **Cool Bonus:** The game automatically picks `"A"` or `"An"` for you (like *"An orange otter eats an icy waffle."*), so you don't have to worry about grammar!
+
+---
+
+## Quest 2 (Easy): Add a New Color-Coded River Object to Newspaper Detective
+
+In `news.odin`, find `RIVER_OBJECTS`:
+
+```odin
+RIVER_OBJECTS := [?]River_Object_Def{
+	{
+		color_name  = "yellow",
+		object_name = "bananas",
+		color       = {248, 216, 58, 255},
+		accent      = {115, 76, 36, 255},
+		shape       = .Banana,
+	},
+	// ... more objects ...
+}
+```
+
+### Try Adding `"purple boats"` or `"pink sausages"`!
+Copy one `{ ... },` block, paste it before the closing `}`, and change the values:
+
+```odin
+	{
+		color_name  = "pink",
+		object_name = "sausages",
+		color       = {240, 128, 168, 255},
+		accent      = {255, 220, 110, 255},
+		shape       = .Hotdog,
+	},
+```
+
+You can pick any existing shape: `.Log`, `.Hotdog`, `.Banana`, `.Turtle`, or `.Crocodile`.
+
+---
+
+## Quest 3 (Medium): Add a Brand-New Food Ingredient to Taco Dungeon!
+
+In **Taco Dungeon**, every level past Level 3 adds **more ingredients** to find across the **COLD**, **HOT**, and **WET** rooms—and automatically turns your ingredient into a spelling puzzle!
+
+Adding a new food (like **Brown Beans**, **Gold Pineapple**, or **Lime Avocado**) takes **3 quick steps** in `taco_dungeon.odin`:
+
+### Step 1: Give your food a name in `Item_Kind`
+Find `Item_Kind :: enum` near the top and add your new food name (use underscores `_` instead of spaces):
+
+```odin
+Item_Kind :: enum {
+	// Taco Ingredients (modular pool!)
+	Blue_Corn,
+	Orange_Cheese,
+	Purple_Onion,
+	Red_Pepper,
+	Hot_Sauce,
+	White_Beans,
+	Green_Lettuce,
+	Yellow_Lemon,
+	Pink_Radish,
+	Gold_Pineapple, // <--- NEW!
+```
+
+### Step 2: Add its puzzle card to `TACO_INGREDIENTS`
+Find `TACO_INGREDIENTS` right below it and add a new entry!
+* Choose which room climate it belongs in: `.Cold`, `.Hot`, or `.Wet`.
+* Write `puzzle_word` in **ALL CAPS**, with **no spaces**, and **8 letters or fewer**!
+
+```odin
+	{
+		name          = "Gold Pineapple",
+		short_name    = "PINEAPPLE",
+		kind          = .Gold_Pineapple,
+		climate       = .Wet,
+		puzzle_prompt = "What color is the pineapple?",
+		hangman_label = "Pineapple color:",
+		puzzle_word   = "GOLD",
+	},
+```
+
+### Step 3: Draw your new food in `draw_item`
+Scroll to `draw_item :: proc(item: Item)` at the bottom of `taco_dungeon.odin` and add a matching `case`!
+Everything inside an item fits inside a `30 x 30` box starting at `(r.x, r.y)`.
+
+```odin
+	case .Gold_Pineapple:
+		// Golden oval/circle body
+		k2.draw_circle({r.x + 15, r.y + 18}, 12, {245, 195, 45, 255})
+		// Little crisscross pineapple spots
+		k2.draw_rect({r.x + 10, r.y + 14, 4, 4}, {180, 120, 20, 255})
+		k2.draw_rect({r.x + 17, r.y + 20, 4, 4}, {180, 120, 20, 255})
+		// Spiky green leaves on top!
+		k2.draw_rect({r.x + 10, r.y - 2, 10, 8}, {60, 200, 80, 255})
+```
+
+Save and run `odin run .` (with `START_LEVEL :: 4` or `5`)—your new ingredient will now appear in the shopping list, inside rooms, and even as a door-unlock spelling puzzle!
+
+> **Extra Challenge:** Once you add more ingredients, you can raise `MAX_GOAL_TYPES :: 6` at the top of `taco_dungeon.odin` to `7`, `8`, or `9` for giant late-game taco orders!
+
+---
+
+## Quest 4 (Boss Level!): Invent a New Mad-Lib Headline Formula
+
+In `news.odin`, find `build_madlib_headline` (in Section 3). Right now it picks between 2 patterns (`rand.int_max(2)`):
+* `case 0:` `"{A/An} {color} {animal} eats {a/an} {taste} {food}."`
+* `case 1:` `"{A/An} {adjective} {animal} {verb} on the {noun}."`
+
+Try changing `rand.int_max(2)` to `rand.int_max(3)` and adding your own `case 2:`!
+
+```odin
+	case 1:
+		// Form 2: "{A/An} {adjective} {animal} {verb} on the {noun}."
+		adj    := pick_random(HEADLINE_ADJECTIVES[:])
+		animal := pick_random(HEADLINE_ANIMALS[:])
+		verb   := pick_random(HEADLINE_VERBS[:])
+		noun   := pick_random(HEADLINE_NOUNS[:])
+
+		art := article_for(adj, true)
+		return fmt.bprintf(buf, "%s %s %s %s on the %s.", art, adj, animal, verb, noun)
+
+	case:
+		// Form 3 (YOUR NEW PATTERN!): "{A/An} {adjective} {animal} hides {a/an} {color} {food}!"
+		adj    := pick_random(HEADLINE_ADJECTIVES[:])
+		animal := pick_random(HEADLINE_ANIMALS[:])
+		color  := pick_random(HEADLINE_COLORS[:])
+		food   := pick_random(HEADLINE_FOODS[:])
+
+		art1 := article_for(adj, true)
+		art2 := article_for(color, false)
+		return fmt.bprintf(buf, "%s %s %s hides %s %s %s!", art1, adj, animal, art2, color, food)
+```
+
+---
+
+## Color Mixing Cheat Sheet (RGBA)
+
+Colors in Karl2D look like `{Red, Green, Blue, Alpha}` where every number goes from **0** (none) to **255** (full brightness). Keep the 4th number at **255** for solid colors!
+
+| Color Name | `{R, G, B, A}` Value |
+| :--- | :--- |
+| Red | `{235, 65, 65, 255}` |
+| Orange | `{245, 145, 45, 255}` |
+| Yellow | `{250, 220, 60, 255}` |
+| Lime Green | `{90, 215, 75, 255}` |
+| Sky Blue | `{95, 195, 250, 255}` |
+| Purple | `{165, 85, 220, 255}` |
+| Hot Pink | `{245, 100, 165, 255}` |
+| Chocolate Brown | `{135, 82, 46, 255}` |
+| Cream / Off-White | `{235, 228, 212, 255}` |
+
+---
+
+## Helpful Troubleshooting Tips
+
+If `odin run .` prints an error after an edit, don't worry—Odin tells you the exact line number! Check these 4 common slips:
+
+1. **Missing comma `,`:** Every word in a list and every field inside `{ ... }` needs a comma after it.
+2. **Missing quotes `"..."`:** Text words must always be wrapped in double quotes (like `"pizza"`).
+3. **Uppercase puzzle words:** In Taco Dungeon, `puzzle_word` should be `"UPPERCASE"` (like `"GOLD"`) with **8 letters or fewer** and no spaces.
+4. **Forgot `draw_item` or `draw_river_item`:** If you add a new name to an `enum` (like `.Gold_Pineapple`), Odin will remind you to add a matching `case .Gold_Pineapple:` to the drawing `switch`!
