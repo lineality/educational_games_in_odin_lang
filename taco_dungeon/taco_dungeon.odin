@@ -29,7 +29,7 @@ SCREEN_H :: 640
 // Stumped? You can press N during gameplay on Level 4+ to reroll
 // a fresh combination of ingredients and spelling-door-lock.
 
-START_LEVEL      :: 8 // Change to 2, 3, 4, 5, or 6 to jump straight to that level!
+START_LEVEL      :: 1 // Change to 2, 3, 4, 5, or 6 to jump straight to that level!
 MAX_GOAL_TYPES   :: 6 // Maximum different ingredient types per level (raise up to len(TACO_INGREDIENTS)!)
 ITEMS_PER_GOAL   :: 2 // How many pieces of each ingredient to find on Level 4+
 
@@ -989,6 +989,7 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 	// -------------------------------------------------------------------------
 	// LEVEL 2: Introduces HOT & COLD doors! Find 3 Blue Corn in COLD rooms.
 	// -------------------------------------------------------------------------
+	// Challenge: Add more Misc-Items.
 	if level_num == 2 {
 		corn := TACO_INGREDIENTS[0]
 		info.goals[0] = Ingredient_Goal{def = corn, needed = 3}
@@ -1018,7 +1019,7 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 		info.goals[0] = Ingredient_Goal{def = cheese, needed = 3}
 		info.goal_count = 1
 		info.has_doors = true
-		info.story_intro = "All doors are locked! Solve the Hangman clue, then check COLD rooms."
+		info.story_intro = "All doors are locked! Solve the spelling puzzle, then check COLD rooms."
 		info.hud_hint = "Grab ONLY the missing letters to unlock doors!"
 
 		setup_modular_word_lock(&info.word_lock, letters, cheese, require_order = false)
@@ -1105,7 +1106,7 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 		info.story_intro = "Unlock doors by spelling the answer IN ORDER, then gather all items!"
 		info.hud_hint = "Spell the answer IN ORDER to unlock doors!"
 	} else {
-		info.story_intro = "Unlock doors by solving the Hangman clue, then gather all items!"
+		info.story_intro = "Unlock doors by solving the spelling puzzle, then gather all items!"
 		info.hud_hint = "Find ONLY the missing letters to unlock doors!"
 	}
 
@@ -1239,10 +1240,10 @@ draw_briefing_screen :: proc(info: ^Level_Info) {
 	// Door Unlock preview (Level 3+)
 	if info.word_lock.active {
 		if info.word_lock.require_order {
-			lock_msg := fmt.tprintf("DOOR LOCK: \"%s\" (Spell IN ORDER!)", info.word_lock.prompt)
+			lock_msg := fmt.tprintf("DOOR LOCK: \"%s\" (Spell IN ORDER)", info.word_lock.prompt)
 			k2.draw_text(lock_msg, {60, 418}, 23, COLOR_COLD_TAG)
 		} else {
-			lock_msg := fmt.tprintf("DOOR LOCK: Hangman -- %s (Jump over wrong letters!)", info.word_lock.prompt)
+			lock_msg := fmt.tprintf("DOOR LOCK: Missing Letters -- %s (Jump over wrong letters)", info.word_lock.prompt)
 			k2.draw_text(lock_msg, {60, 418}, 23, COLOR_COLD_TAG)
 		}
 	} else {

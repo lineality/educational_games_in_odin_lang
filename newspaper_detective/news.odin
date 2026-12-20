@@ -38,7 +38,7 @@ ACTIVE_LANE_ROWS := [NUM_ACTIVE_LANES]int{3, 4, 6, 7, 9}
 DECOY_POOL := "abcdefghijklmnopqrstuvwxyz0123456789"
 
 // === DARK MODE COLOR PALETTE (Red, Green, Blue, Alpha from 0 to 255) ===
-// STUDENT CHALLENGE: Try changing these colors to make a sunset or snow theme!
+// Challenge: Try changing these colors to make a sunset or snow theme!
 COLOR_BG_DARK      :: k2.Color{16, 20, 30, 255}    // Deep midnight background
 COLOR_HEADER_BG    :: k2.Color{24, 30, 44, 255}    // Top & bottom bar slate
 COLOR_CARD_DARK    :: k2.Color{28, 34, 48, 255}    // Start & win screen card
@@ -90,7 +90,7 @@ River_Object_Def :: struct {
 	shape:       River_Shape, // Which drawing style to use
 }
 
-// STUDENT CHALLENGE: Add your own river objects to this list/array:
+// Challenge: Add your own river objects to this list/array:
 // Example: { "purple", "boats", {155, 80, 200, 255}, {210, 160, 240, 255}, .Log }
 RIVER_OBJECTS := [?]River_Object_Def{
 	{
@@ -141,7 +141,7 @@ RIVER_OBJECTS := [?]River_Object_Def{
 // Form 1: "{A/An} {color} {animal} eats {a/an} {taste} {food}."
 // Form 2: "{A/An} {adjective} {animal} {verb} on the {noun}."
 //
-// STUDENT CHALLENGE: Add your own silly words to any list/array below!
+// Challenge: Add your own words to any list/array below!
 
 HEADLINE_COLORS := [?]string{
 	"green", "purple", "orange", "yellow", "silver", "golden", "blue", "pink",
@@ -288,7 +288,7 @@ article_for :: proc(word: string, capitalize: bool) -> string {
 }
 
 // Builds a brand-new silly headline using Form 1 or Form 2!
-// STUDENT CHALLENGE: Add a `case 2:` for your own Form 3 sentence pattern!
+// Challenge: Add a `case 2:` for your own Form 3 sentence pattern!
 build_madlib_headline :: proc(buf: []u8) -> string {
 	pattern_choice := rand.int_max(2)
 
@@ -1038,14 +1038,14 @@ draw_story_screen :: proc() {
 	k2.draw_rect(card, COLOR_CARD_DARK)
 
 	// Masthead
-	k2.draw_text("THE FOREST GAZETTE", {230, 52}, 42, COLOR_ACCENT_GOLD)
+	k2.draw_text("The Daily Forest", {230, 52}, 42, COLOR_ACCENT_GOLD)
 	k2.draw_rect({card.x + 30, 106, card.w - 60, 3}, COLOR_BORDER_GOLD)
-	k2.draw_text("NEWSPAPER DETECTIVE", {280, 122}, 30, COLOR_ACCENT_CORAL)
+	k2.draw_text("Newspaper Detective", {280, 122}, 30, COLOR_ACCENT_CORAL)
 
 	// Story blurb
-	k2.draw_text("A storm blew today's headlines into a wild forest!", {110, 178}, 26, COLOR_TEXT_LIGHT)
+	k2.draw_text("A storm blew today's headlines into a wild forest.", {110, 178}, 26, COLOR_TEXT_LIGHT)
 	k2.draw_text("Explore the forest and find the missing letters", {130, 214}, 26, COLOR_TEXT_LIGHT)
-	k2.draw_text("to print today's newspaper.", {270, 250}, 26, COLOR_TEXT_LIGHT)
+	k2.draw_text("to help print today's newspaper.", {270, 250}, 26, COLOR_TEXT_LIGHT)
 
 	// How-to-play dark inset panel with large, clear fonts
 	panel := k2.Rect{card.x + 28, 302, card.w - 56, 224}
@@ -1054,12 +1054,12 @@ draw_story_screen :: proc() {
 
 	k2.draw_text("HOW TO PLAY:", {panel.x + 22, panel.y + 14}, 26, COLOR_ACCENT_GOLD)
 	k2.draw_text("1. Read the headline and spot the missing _ letters.", {panel.x + 22, panel.y + 56}, 23, COLOR_TEXT_LIGHT)
-	k2.draw_text("2. Step on MISSING letters. Dodge wrong letters!", {panel.x + 22, panel.y + 94}, 23, COLOR_TEXT_LIGHT)
+	k2.draw_text("2. Step the on MISSING letters. Dodge the wrong letters.", {panel.x + 22, panel.y + 94}, 23, COLOR_TEXT_LIGHT)
 	k2.draw_text("3. Cross rivers ONLY on the safe object in the header.", {panel.x + 22, panel.y + 132}, 23, COLOR_TEXT_LIGHT)
-	k2.draw_text("4. Reach the OPEN Newsroom Door at the top to print!", {panel.x + 22, panel.y + 170}, 23, COLOR_TEXT_LIGHT)
+	k2.draw_text("4. Reach the OPEN Newsroom Door at the top to print.", {panel.x + 22, panel.y + 170}, 23, COLOR_TEXT_LIGHT)
 
 	// Start prompt
-	k2.draw_text("Press SPACE or ENTER to start!", {235, 558}, 30, COLOR_GOOD_TEXT)
+	k2.draw_text("Press SPACE or ENTER to start.", {235, 558}, 30, COLOR_GOOD_TEXT)
 }
 
 // Draws the main forest puzzle gameplay screen
