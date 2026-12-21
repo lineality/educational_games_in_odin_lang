@@ -49,6 +49,16 @@ COLOR_COLD_TAG :: k2.Color{135, 218, 255, 255}
 COLOR_HOT_TAG  :: k2.Color{255, 145, 120, 255}
 COLOR_WET_TAG  :: k2.Color{125, 242, 228, 255}
 
+// Policy: Touching edible food NOT on today's Taco Order spoils the collected
+// ingredients and sends the player back to the top floor (preventing mindless
+// walking/button-mashing through food rooms).
+// Set to `true` if grabbing off-menu food should ALSO re-lock Level 3+ word-lock doors.
+WRONG_FOOD_RESETS_WORD_LOCK :: false
+
+// Status bar colors: warm yellow for normal pickups/hints, coral-red for mistakes/alerts.
+STATUS_INFO_COLOR  :: k2.Color{255, 224, 128, 255}
+STATUS_ALERT_COLOR :: COLOR_HOT_TAG
+
 GRAVITY     :: f32(1100.0)
 JUMP_POWER  :: f32(-460.0)
 MOVE_SPEED  :: f32(220.0)
@@ -203,12 +213,29 @@ Room_Id :: enum {
 	Wet_Room_2,
 }
 
+// Policy: Classifies what happens when the player touches an Item.
+// - .Room_Prop:      Harmless non-food scenery or climate clue (Ice_Cube, Lava_Rock,
+//                    Old_Bucket, Rubber_Duck). Safe to touch; only shows `item.message`.
+//                    Kept as the zero-value default so unconfigured decorative items
+//                    never accidentally penalize the player or index out of bounds.
+// - .Menu_Goal:      Required taco ingredient on the current level's checklist.
+//                    Collected on touch and increments `goals[goal_index].found`.
+// - .Off_Menu_Food:  Edible item NOT on the current menu (unused taco ingredients or
+//                    Frozen_Fish). Player must avoid/jump over these; touching one spoils
+//                    the taco order and displays an alert status message explaining why.
+Item_Role :: enum {
+	Room_Prop,
+	Menu_Goal,
+	Off_Menu_Food,
+}
+
 Item :: struct {
 	name:       string,
 	kind:       Item_Kind,
 	room:       Room_Id,
 	rect:       k2.Rect,
-	goal_index: int, // >= 0 if this counts toward goal_list[goal_index], -1 if misc decoy
+	role:       Item_Role, // .Menu_Goal, .Off_Menu_Food, or .Room_Prop
+	goal_index: int,       // >= 0 if this counts toward goal_list[goal_index], -1 if misc decoy
 	collected:  bool,
 	message:    string,
 }
@@ -338,14 +365,28 @@ main :: proc() {
 	return_x, return_y: f32 = START_X, START_Y
 
 	status_buf: [128]u8
-	status_len := 0
-	status_timer: f32 = 0
+		status_len := 0
+		status_timer: f32 = 0
+		status_color := STATUS_INFO_COLOR
 
-	set_status :: proc(buf: []u8, out_len: ^int, timer: ^f32, duration: f32, format_str: string, args: ..any) {
-		res := fmt.bprintf(buf, format_str, ..args)
-		out_len^ = len(res)
-		timer^ = duration
-	}
+		// Formats a message into the top HUD status bar with an explicit color so
+		// mistake alerts (wrong food, wrong letter, barrel bonk) cannot keep stale colors
+		// from previous info messages or vice versa.
+		set_status :: proc(
+			buf: []u8,
+			out_len: ^int,
+			timer: ^f32,
+			out_color: ^k2.Color,
+			color: k2.Color,
+			duration: f32,
+			format_str: string,
+			args: ..any,
+		) {
+			res := fmt.bprintf(buf, format_str, ..args)
+			out_len^ = len(res)
+			timer^ = duration
+			out_color^ = color
+		}
 
 	for k2.update() {
 		dt := k2.get_frame_time()
@@ -457,42 +498,42 @@ main :: proc() {
 								}
 							}
 
-							if matched {
-								lp.collected = true
-								if is_word_lock_solved(level_info.word_lock) {
-									set_status(status_buf[:], &status_len, &status_timer, 2.5, "WORD COMPLETE! All doors are OPEN!")
-								} else {
-									set_status(status_buf[:], &status_len, &status_timer, 1.5, "Nice! Found letter %s!", lp.char_str)
-								}
+						if matched {
+							lp.collected = true
+							if is_word_lock_solved(level_info.word_lock) {
+								set_status(status_buf[:], &status_len, &status_timer, &status_color, STATUS_INFO_COLOR, 2.5, "WORD COMPLETE! All doors are OPEN!")
 							} else {
-								// Mistake! Reset the CURRENT level attempt (keeps same puzzle to learn from!)
-								wrong_char := lp.char_str
-								needs_order := level_info.word_lock.require_order
-								retry_current_level(
-									&level_info, &items, &letters,
-									&player, &vel_y, &on_ladder, &on_ground,
-									&current_room, START_X, START_Y,
-								)
-								if needs_order {
-									set_status(status_buf[:], &status_len, &status_timer, 2.4, "Wrong order/letter (%s)! Try again!", wrong_char)
-								} else {
-									set_status(status_buf[:], &status_len, &status_timer, 2.4, "Wrong letter (%s)! Try again!", wrong_char)
-								}
-								break
+								set_status(status_buf[:], &status_len, &status_timer, &status_color, STATUS_INFO_COLOR, 1.5, "Nice! Found letter %s!", lp.char_str)
 							}
+						} else {
+							// Mistake! Reset the CURRENT level attempt (keeps same puzzle to learn from!)
+							wrong_char := lp.char_str
+							needs_order := level_info.word_lock.require_order
+							retry_current_level(
+								&level_info, &items, &letters,
+								&player, &vel_y, &on_ladder, &on_ground,
+								&current_room, START_X, START_Y,
+							)
+							if needs_order {
+								set_status(status_buf[:], &status_len, &status_timer, &status_color, STATUS_ALERT_COLOR, 2.4, "Wrong order/letter (%s)! Try again!", wrong_char)
+							} else {
+								set_status(status_buf[:], &status_len, &status_timer, &status_color, STATUS_ALERT_COLOR, 2.4, "Wrong letter (%s)! Try again!", wrong_char)
+							}
+							break
 						}
 					}
 				}
+			}
 
-				// --- CHECK HOT / COLD / WET DOORS (Level 2+) ---
-				up_pressed := k2.key_went_down(.Up) || k2.key_went_down(.W)
-				if level_info.has_doors && !on_ladder && up_pressed {
-					for d in dungeon_doors {
-						if current_level < d.min_level { continue }
-						if rects_overlap(player, d.rect) {
-							if is_door_locked(level_info.word_lock) {
-								set_status(status_buf[:], &status_len, &status_timer, 1.8, "Doors LOCKED! Collect the letters first!")
-							} else {
+			// --- CHECK HOT / COLD / WET DOORS (Level 2+) ---
+			up_pressed := k2.key_went_down(.Up) || k2.key_went_down(.W)
+			if level_info.has_doors && !on_ladder && up_pressed {
+				for d in dungeon_doors {
+					if current_level < d.min_level { continue }
+					if rects_overlap(player, d.rect) {
+						if is_door_locked(level_info.word_lock) {
+							set_status(status_buf[:], &status_len, &status_timer, &status_color, STATUS_ALERT_COLOR, 1.8, "Doors LOCKED! Collect the letters first!")
+						} else {
 								return_x = d.rect.x + d.rect.w/2 - player.w/2
 								return_y = d.rect.y + d.rect.h - player.h
 								current_room = d.target
@@ -526,7 +567,7 @@ main :: proc() {
 							&player, &vel_y, &on_ladder, &on_ground,
 							&current_room, START_X, START_Y,
 						)
-						set_status(status_buf[:], &status_len, &status_timer, 2.0, "Bonked by a barrel! Level reset!")
+						set_status(status_buf[:], &status_len, &status_timer, &status_color, STATUS_ALERT_COLOR, 2.0, "Bonked by a barrel! Level reset!")
 						break
 					}
 				}
@@ -538,7 +579,8 @@ main :: proc() {
 					} else {
 						found_all, needed_all := total_goal_progress(&level_info)
 						set_status(
-							status_buf[:], &status_len, &status_timer, 1.6,
+							status_buf[:], &status_len, &status_timer, &status_color,
+							STATUS_INFO_COLOR, 1.6,
 							"Keep searching! Need %d more item(s)!",
 							needed_all - found_all,
 						)
@@ -562,20 +604,59 @@ main :: proc() {
 			}
 
 			// --- CHECK ITEMS IN THE CURRENT ROOM ---
-			for &item in items {
-				if item.room == current_room && !item.collected && rects_overlap(player, item.rect) {
-					if item.goal_index >= 0 {
+			// Note: Labeled loop is required in Odin because `break` inside a `switch`
+			// only exits the `switch` block, not the enclosing `for` loop.
+			item_check: for &item in items {
+				if item.room != current_room || item.collected { continue }
+
+				// Policy: Use a slightly inset hitbox for .Off_Menu_Food hazards so jumping
+				// over circular foods feels fair, while keeping full rects for .Menu_Goal
+				// pickups and harmless .Room_Prop interactions.
+				hit_rect := shrink_rect(item.rect, 4) if item.role == .Off_Menu_Food else item.rect
+				if !rects_overlap(player, hit_rect) { continue }
+
+				switch item.role {
+				case .Menu_Goal:
+					if item.goal_index >= 0 && item.goal_index < level_info.goal_count {
 						item.collected = true
 						goal := &level_info.goals[item.goal_index]
 						goal.found += 1
 						set_status(
-							status_buf[:], &status_len, &status_timer, 2.0,
+							status_buf[:], &status_len, &status_timer, &status_color,
+							STATUS_INFO_COLOR, 2.0,
 							"Found %s! (%d / %d)",
 							item.name, goal.found, goal.needed,
 						)
-					} else {
-						set_status(status_buf[:], &status_len, &status_timer, 1.6, "%s", item.message)
 					}
+
+				case .Off_Menu_Food:
+					// Mistake! Player collected/touched food NOT on today's Taco Order.
+					// Reset the order (and optionally word lock per WRONG_FOOD_RESETS_WORD_LOCK),
+					// return player to the safe top floor, and show a clear explanation.
+					wrong_food_name := item.name
+					retry_current_level(
+						&level_info, &items, &letters,
+						&player, &vel_y, &on_ladder, &on_ground,
+						&current_room, START_X, START_Y,
+						reset_word_lock = WRONG_FOOD_RESETS_WORD_LOCK,
+					)
+					reset_label := "Level reset!" if WRONG_FOOD_RESETS_WORD_LOCK else "Order reset!"
+					set_status(
+						status_buf[:], &status_len, &status_timer, &status_color,
+						STATUS_ALERT_COLOR, 3.5,
+						"%s is NOT on the menu! %s",
+						wrong_food_name, reset_label,
+					)
+					break item_check
+
+				case .Room_Prop:
+					// Non-food props (Ice_Cube, Lava_Rock, Old_Bucket, Rubber_Duck) are
+					// safe to touch and only display helpful/fun climate messages.
+					set_status(
+						status_buf[:], &status_len, &status_timer, &status_color,
+						STATUS_INFO_COLOR, 1.6,
+						"%s", item.message,
+					)
 				}
 			}
 		}
@@ -734,7 +815,7 @@ main :: proc() {
 				k2.draw_text("ALL FOUND! Return to Mountain Tacos!", {275, 15}, 24, k2.YELLOW)
 			} else if status_timer > 0 {
 				status_str := string(status_buf[:status_len])
-				k2.draw_text(status_str, {275, 15}, 23, {255, 224, 128, 255})
+				k2.draw_text(status_str, {275, 15}, 23, status_color)
 			} else {
 				k2.draw_text(level_info.hud_hint, {275, 15}, 23, k2.WHITE)
 			}
@@ -838,7 +919,13 @@ reset_player_state :: proc(
 	current_room^ = .Main_Dungeon
 }
 
-// Retries the SAME level layout & spelling puzzle after a barrel bonk or wrong letter!
+// Retries the SAME level layout & spelling puzzle after a barrel bonk, wrong letter, or off-menu food!
+// Policy:
+// - `reset_word_lock = true`  (default): Full retry used for barrel bonks and wrong letters.
+//   Resets collected ingredients, restores letter pickups, and re-locks the word lock.
+// - `reset_word_lock = false`: Spoiled-order retry used for off-menu food when
+//   WRONG_FOOD_RESETS_WORD_LOCK is false. Resets all collected ingredients and returns the
+//   player to the safe top floor while preserving already-unlocked doors.
 retry_current_level :: proc(
 	info: ^Level_Info,
 	items: ^[dynamic]Item,
@@ -849,6 +936,7 @@ retry_current_level :: proc(
 	on_ground: ^bool,
 	current_room: ^Room_Id,
 	start_x, start_y: f32,
+	reset_word_lock := true,
 ) {
 	reset_player_state(player, vel_y, on_ladder, on_ground, current_room, start_x, start_y)
 
@@ -858,10 +946,12 @@ retry_current_level :: proc(
 	for &item in items^ {
 		item.collected = false
 	}
-	for &lp in letters^ {
-		lp.collected = false
+	if reset_word_lock {
+		for &lp in letters^ {
+			lp.collected = false
+		}
+		info.word_lock.revealed = info.word_lock.initial_revealed
 	}
-	info.word_lock.revealed = info.word_lock.initial_revealed
 }
 
 // Builds a Word_Lock and places its needed letters + decoy letters across the 3 dungeon floors
@@ -959,6 +1049,183 @@ Room_Slot :: struct {
 	pos:  k2.Vec2,
 }
 
+// Builds 6 room slots (3 per room) with shuffled positions inside each room, interleaved
+// across Room 1 and Room 2 (in randomized room order).
+// Policy: Interleaving ensures goal ingredients and off-menu foods spread evenly across
+// both rooms of a climate instead of occasionally crowding all items into one room.
+build_interleaved_climate_slots :: proc(r1, r2: Room_Id) -> [6]Room_Slot {
+	positions_a := [3]k2.Vec2{{300, 486}, {535, 411}, {695, 486}}
+	positions_b := [3]k2.Vec2{{300, 486}, {535, 411}, {695, 486}}
+
+	shuffle_vec2 :: proc(s: []k2.Vec2) {
+		for k := len(s) - 1; k > 0; k -= 1 {
+			j := rand.int_max(k + 1)
+			s[k], s[j] = s[j], s[k]
+		}
+	}
+	shuffle_vec2(positions_a[:])
+	shuffle_vec2(positions_b[:])
+
+	first, second := r1, r2
+	if rand.int_max(2) == 1 {
+		first, second = r2, r1
+	}
+
+	return [6]Room_Slot{
+		{first,  positions_a[0]},
+		{second, positions_b[0]},
+		{first,  positions_a[1]},
+		{second, positions_b[1]},
+		{first,  positions_a[2]},
+		{second, positions_b[2]},
+	}
+}
+
+// Populates leftover slots in a climate's two food rooms with:
+// 1. Off-menu food hazards (.Off_Menu_Food) -- unused TACO_INGREDIENTS from this climate
+//    (plus Frozen_Fish in Cold rooms) so players must read their Taco Order instead of
+//    mindlessly collecting everything in sight. Any new ingredient added to TACO_INGREDIENTS
+//    automatically participates as an off-menu hazard on levels where it is not ordered.
+// 2. Harmless non-food props (.Room_Prop) -- Ice_Cube, Lava_Rock, Rubber_Duck, Old_Bucket --
+//    which stay completely safe to touch and preserve room-climate flavor.
+//
+// Edge-case & slot-budget policy:
+// - Places 1 off-menu food first (whenever >= 1 slot remains).
+// - Places a 2nd off-menu food ONLY when >= 3 leftover slots exist initially, guaranteeing
+//   that the climate's signature non-food prop (Ice_Cube / Lava_Rock / Rubber_Duck) is never
+//   squeezed out at higher levels (e.g., Level 8+ with 6 goals leaves exactly 2 slots/climate).
+// - Guards every append with `used^ < len(slots)` so raising MAX_GOAL_TYPES up to
+//   len(TACO_INGREDIENTS) safely fills rooms without indexing out of bounds.
+place_climate_leftovers :: proc(
+	list: ^[dynamic]Item,
+	climate: Room_Climate,
+	slots: []Room_Slot,
+	used: ^int,
+	unused_pool: []int,
+) {
+	remaining := len(slots) - used^
+	if remaining <= 0 { return }
+
+	unused_cursor := 0
+	placed_frozen_fish := false
+
+	append_off_menu_food :: proc(
+		list: ^[dynamic]Item,
+		climate: Room_Climate,
+		slot: Room_Slot,
+		unused_pool: []int,
+		unused_cursor: ^int,
+		placed_frozen_fish: ^bool,
+	) -> bool {
+		if unused_cursor^ < len(unused_pool) {
+			def := TACO_INGREDIENTS[unused_pool[unused_cursor^]]
+			unused_cursor^ += 1
+			append(list, Item{
+				name       = def.name,
+				kind       = def.kind,
+				room       = slot.room,
+				rect       = {slot.pos.x, slot.pos.y, 30, 30},
+				role       = .Off_Menu_Food,
+				goal_index = -1,
+			})
+			return true
+		}
+		// Fallback for Cold rooms if every Cold TACO_INGREDIENTS entry is on the active menu
+		if climate == .Cold && !placed_frozen_fish^ {
+			placed_frozen_fish^ = true
+			append(list, Item{
+				name       = "Frozen Fish",
+				kind       = .Frozen_Fish,
+				room       = slot.room,
+				rect       = {slot.pos.x, slot.pos.y + 4, 34, 24},
+				role       = .Off_Menu_Food,
+				goal_index = -1,
+			})
+			return true
+		}
+		return false
+	}
+
+	// 1. First off-menu food hazard
+	if used^ < len(slots) {
+		if append_off_menu_food(list, climate, slots[used^], unused_pool, &unused_cursor, &placed_frozen_fish) {
+			used^ += 1
+		}
+	}
+
+	// 2. Second off-menu food hazard (only when enough room remains for the signature prop too)
+	if remaining >= 3 && used^ < len(slots) {
+		if climate == .Cold && !placed_frozen_fish {
+			s := slots[used^]
+			placed_frozen_fish = true
+			used^ += 1
+			append(list, Item{
+				name       = "Frozen Fish",
+				kind       = .Frozen_Fish,
+				room       = s.room,
+				rect       = {s.pos.x, s.pos.y + 4, 34, 24},
+				role       = .Off_Menu_Food,
+				goal_index = -1,
+			})
+		} else if append_off_menu_food(list, climate, slots[used^], unused_pool, &unused_cursor, &placed_frozen_fish) {
+			used^ += 1
+		}
+	}
+
+	// 3. Signature harmless non-food prop (Ice_Cube, Lava_Rock, Rubber_Duck)
+	if used^ < len(slots) {
+		s := slots[used^]
+		used^ += 1
+		switch climate {
+		case .Cold:
+			append(list, Item{
+				name       = "Ice Cube",
+				kind       = .Ice_Cube,
+				room       = s.room,
+				rect       = {s.pos.x, s.pos.y, 28, 28},
+				role       = .Room_Prop,
+				goal_index = -1,
+				message    = "Brrr! An Ice Cube! Definitely a COLD room!",
+			})
+		case .Hot:
+			append(list, Item{
+				name       = "Lava Rock",
+				kind       = .Lava_Rock,
+				room       = s.room,
+				rect       = {s.pos.x, s.pos.y, 32, 28},
+				role       = .Room_Prop,
+				goal_index = -1,
+				message    = "Glowing Lava Rock! Definitely a HOT room!",
+			})
+		case .Wet:
+			append(list, Item{
+				name       = "Rubber Duck",
+				kind       = .Rubber_Duck,
+				room       = s.room,
+				rect       = {s.pos.x, s.pos.y + 4, 28, 24},
+				role       = .Room_Prop,
+				goal_index = -1,
+				message    = "Quack! Rubber Duck! Definitely a WET room!",
+			})
+		}
+	}
+
+	// 4. Preserve the extra harmless Old Bucket prop in Wet rooms when another slot is free
+	if climate == .Wet && used^ < len(slots) {
+		s := slots[used^]
+		used^ += 1
+		append(list, Item{
+			name       = "Old Bucket",
+			kind       = .Old_Bucket,
+			room       = s.room,
+			rect       = {s.pos.x, s.pos.y + 2, 28, 26},
+			role       = .Room_Prop,
+			goal_index = -1,
+			message    = "A dripping bucket! Check the other WET room too!",
+		})
+	}
+}
+
 // Loads Levels 1-3 (classic intro progression) or generates Modular Level 4+ with n+1 ingredients!
 load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, letters: ^[dynamic]Letter_Pickup) {
 	info^ = Level_Info{}
@@ -980,42 +1247,58 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 		info.story_intro = "Food is missing from Mountain Tacos. Many people will soon come for lunch."
 		info.hud_hint = "Climb down, jump over barrels and collect 3 Blue Corn!"
 
-		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {360, 266, 28, 32}, goal_index = 0})
-		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {450, 406, 28, 32}, goal_index = 0})
-		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {200, 546, 28, 32}, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {360, 266, 28, 32}, role = .Menu_Goal, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {450, 406, 28, 32}, role = .Menu_Goal, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Main_Dungeon, rect = {200, 546, 28, 32}, role = .Menu_Goal, goal_index = 0})
 		return
 	}
 
 	// -------------------------------------------------------------------------
 	// LEVEL 2: Introduces HOT & COLD doors! Find 3 Blue Corn in COLD rooms.
+	// Also introduces off-menu foods to jump over (while Ice & Lava Rock stay safe!).
 	// -------------------------------------------------------------------------
 	// Challenge: Add more Misc-Items.
 	if level_num == 2 {
-		corn := TACO_INGREDIENTS[0]
+		corn   := TACO_INGREDIENTS[0]
+		onion  := TACO_INGREDIENTS[2]
+		pepper := TACO_INGREDIENTS[3]
+		sauce  := TACO_INGREDIENTS[4]
+
 		info.goals[0] = Ingredient_Goal{def = corn, needed = 3}
 		info.goal_count = 1
 		info.has_doors = true
 		info.story_intro = "Search behind the dungeon doors! Blue Corn is kept in COLD rooms."
-		info.hud_hint = "Find a COLD door and press UP!"
+		info.hud_hint = "Find a COLD door and press UP! Avoid off-menu food!"
 
-		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_1, rect = {320, 486, 28, 32}, goal_index = 0})
-		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_1, rect = {535, 411, 28, 32}, goal_index = 0})
-		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_2, rect = {535, 411, 28, 32}, goal_index = 0})
+		// Menu goals (3x Blue Corn across both COLD rooms)
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_1, rect = {535, 411, 28, 32}, role = .Menu_Goal, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_2, rect = {535, 411, 28, 32}, role = .Menu_Goal, goal_index = 0})
+		append(list, Item{name = corn.name, kind = corn.kind, room = .Cold_Room_2, rect = {695, 486, 28, 32}, role = .Menu_Goal, goal_index = 0})
 
-		// Fun misc items
-		append(list, Item{name = "Ice Cube",    kind = .Ice_Cube,    room = .Cold_Room_1, rect = {700, 488, 28, 28}, goal_index = -1, message = "Brrr! Ice Cube! Definitely a COLD room!"})
-		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2, rect = {320, 492, 34, 24}, goal_index = -1, message = "Frozen Fish! Not on today's taco menu!"})
-		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_1,  rect = {535, 413, 32, 28}, goal_index = -1, message = "Lava Rock! Too hot for Blue Corn!"})
-		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_2,  rect = {340, 488, 32, 28}, goal_index = -1, message = "Way too hot! Check the COLD rooms!"})
-		append(list, Item{name = "Old Bucket",  kind = .Old_Bucket,  room = .Main_Dungeon, rect = {220, 412, 26, 26}, goal_index = -1, message = "An old bucket. Try a COLD door!"})
+		// Off-menu food items to avoid/jump over (NOT on today's Taco Order!)
+		append(list, Item{name = onion.name,    kind = onion.kind,  room = .Cold_Room_1, rect = {320, 486, 30, 30}, role = .Off_Menu_Food, goal_index = -1})
+		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2, rect = {320, 492, 34, 24}, role = .Off_Menu_Food, goal_index = -1})
+		append(list, Item{name = pepper.name,   kind = pepper.kind, room = .Hot_Room_1,  rect = {320, 486, 30, 30}, role = .Off_Menu_Food, goal_index = -1})
+		append(list, Item{name = sauce.name,    kind = sauce.kind,  room = .Hot_Room_2,  rect = {535, 411, 30, 30}, role = .Off_Menu_Food, goal_index = -1})
+
+		// Fun misc items (harmless non-food props — safe to touch!)
+		append(list, Item{name = "Ice Cube",   kind = .Ice_Cube,   room = .Cold_Room_1,  rect = {700, 488, 28, 28}, role = .Room_Prop, goal_index = -1, message = "Brrr! Ice Cube! Definitely a COLD room!"})
+		append(list, Item{name = "Lava Rock",  kind = .Lava_Rock,  room = .Hot_Room_1,   rect = {535, 413, 32, 28}, role = .Room_Prop, goal_index = -1, message = "Lava Rock! Too hot for Blue Corn!"})
+		append(list, Item{name = "Lava Rock",  kind = .Lava_Rock,  room = .Hot_Room_2,   rect = {340, 488, 32, 28}, role = .Room_Prop, goal_index = -1, message = "Way too hot! Check the COLD rooms!"})
+		append(list, Item{name = "Old Bucket", kind = .Old_Bucket, room = .Main_Dungeon, rect = {220, 412, 26, 26}, role = .Room_Prop, goal_index = -1, message = "An old bucket. Try a COLD door!"})
 		return
 	}
 
 	// -------------------------------------------------------------------------
 	// LEVEL 3: Introduces Hangman Word Lock! Find 3 Orange Cheese in COLD rooms.
+	// Blue Corn from Levels 1-2 now appears as off-menu food to test checklist reading!
 	// -------------------------------------------------------------------------
 	if level_num == 3 {
+		corn   := TACO_INGREDIENTS[0]
 		cheese := TACO_INGREDIENTS[1]
+		pepper := TACO_INGREDIENTS[3]
+		beans  := TACO_INGREDIENTS[5]
+
 		info.goals[0] = Ingredient_Goal{def = cheese, needed = 3}
 		info.goal_count = 1
 		info.has_doors = true
@@ -1024,14 +1307,21 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 
 		setup_modular_word_lock(&info.word_lock, letters, cheese, require_order = false)
 
-		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_1, rect = {320, 488, 30, 28}, goal_index = 0})
-		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_1, rect = {535, 413, 30, 28}, goal_index = 0})
-		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_2, rect = {535, 413, 30, 28}, goal_index = 0})
+		// Menu goals (3x Orange Cheese across both COLD rooms)
+		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_1, rect = {535, 413, 30, 28}, role = .Menu_Goal, goal_index = 0})
+		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_2, rect = {535, 413, 30, 28}, role = .Menu_Goal, goal_index = 0})
+		append(list, Item{name = cheese.name, kind = cheese.kind, room = .Cold_Room_2, rect = {695, 488, 30, 28}, role = .Menu_Goal, goal_index = 0})
 
-		append(list, Item{name = "Ice Cube",    kind = .Ice_Cube,    room = .Cold_Room_1, rect = {700, 488, 28, 28}, goal_index = -1, message = "Brrr! An Ice Cube! Definitely COLD!"})
-		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2, rect = {320, 492, 34, 24}, goal_index = -1, message = "Frozen Fish! Not on today's taco menu!"})
-		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_1,  rect = {535, 413, 32, 28}, goal_index = -1, message = "Too hot! Cheese belongs in COLD rooms!"})
-		append(list, Item{name = "Lava Rock",   kind = .Lava_Rock,   room = .Hot_Room_2,  rect = {340, 488, 32, 28}, goal_index = -1, message = "Lava Rock! Check the COLD rooms!"})
+		// Off-menu food items to avoid/jump over (including Blue Corn, which is NOT on Level 3's menu!)
+		append(list, Item{name = corn.name,     kind = corn.kind,    room = .Cold_Room_1, rect = {320, 486, 28, 32}, role = .Off_Menu_Food, goal_index = -1})
+		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = .Cold_Room_2, rect = {320, 492, 34, 24}, role = .Off_Menu_Food, goal_index = -1})
+		append(list, Item{name = pepper.name,   kind = pepper.kind,  room = .Hot_Room_1,  rect = {320, 486, 30, 30}, role = .Off_Menu_Food, goal_index = -1})
+		append(list, Item{name = beans.name,    kind = beans.kind,   room = .Hot_Room_2,  rect = {535, 411, 30, 30}, role = .Off_Menu_Food, goal_index = -1})
+
+		// Harmless non-food props (safe to touch!)
+		append(list, Item{name = "Ice Cube",  kind = .Ice_Cube,  room = .Cold_Room_1, rect = {700, 488, 28, 28}, role = .Room_Prop, goal_index = -1, message = "Brrr! An Ice Cube! Definitely COLD!"})
+		append(list, Item{name = "Lava Rock", kind = .Lava_Rock, room = .Hot_Room_1,  rect = {535, 413, 32, 28}, role = .Room_Prop, goal_index = -1, message = "Too hot! Cheese belongs in COLD rooms!"})
+		append(list, Item{name = "Lava Rock", kind = .Lava_Rock, room = .Hot_Room_2,  rect = {340, 488, 32, 28}, role = .Room_Prop, goal_index = -1, message = "Lava Rock! Check the COLD rooms!"})
 		return
 	}
 
@@ -1110,29 +1400,11 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 		info.hud_hint = "Find ONLY the missing letters to unlock doors!"
 	}
 
-	// Prepare 6 spawn slots per climate (3 in Room 1 + 3 in Room 2) and shuffle them
-	cold_slots := [6]Room_Slot{
-		{.Cold_Room_1, {300, 486}}, {.Cold_Room_1, {535, 411}}, {.Cold_Room_1, {695, 486}},
-		{.Cold_Room_2, {300, 486}}, {.Cold_Room_2, {535, 411}}, {.Cold_Room_2, {695, 486}},
-	}
-	hot_slots := [6]Room_Slot{
-		{.Hot_Room_1, {300, 486}}, {.Hot_Room_1, {535, 411}}, {.Hot_Room_1, {695, 486}},
-		{.Hot_Room_2, {300, 486}}, {.Hot_Room_2, {535, 411}}, {.Hot_Room_2, {695, 486}},
-	}
-	wet_slots := [6]Room_Slot{
-		{.Wet_Room_1, {300, 486}}, {.Wet_Room_1, {535, 411}}, {.Wet_Room_1, {695, 486}},
-		{.Wet_Room_2, {300, 486}}, {.Wet_Room_2, {535, 411}}, {.Wet_Room_2, {695, 486}},
-	}
-
-	shuffle_slots :: proc(s: []Room_Slot) {
-		for k := len(s) - 1; k > 0; k -= 1 {
-			j := rand.int_max(k + 1)
-			s[k], s[j] = s[j], s[k]
-		}
-	}
-	shuffle_slots(cold_slots[:])
-	shuffle_slots(hot_slots[:])
-	shuffle_slots(wet_slots[:])
+	// Prepare 6 interleaved spawn slots per climate (3 in Room 1 + 3 in Room 2)
+	// so needed ingredients and off-menu foods spread evenly across both rooms!
+	cold_slots := build_interleaved_climate_slots(.Cold_Room_1, .Cold_Room_2)
+	hot_slots  := build_interleaved_climate_slots(.Hot_Room_1,  .Hot_Room_2)
+	wet_slots  := build_interleaved_climate_slots(.Wet_Room_1,  .Wet_Room_2)
 
 	cold_used, hot_used, wet_used := 0, 0, 0
 
@@ -1158,33 +1430,19 @@ load_level :: proc(info: ^Level_Info, level_num: int, list: ^[dynamic]Item, lett
 					kind       = goal.def.kind,
 					room       = slot.room,
 					rect       = {slot.pos.x, slot.pos.y, 30, 30},
+					role       = .Menu_Goal,
 					goal_index = g_idx,
 				})
 			}
 		}
 	}
 
-	// Sprinkle fun thematic misc items into leftover empty spots!
-	if cold_used < len(cold_slots) {
-		s := cold_slots[cold_used]; cold_used += 1
-		append(list, Item{name = "Ice Cube", kind = .Ice_Cube, room = s.room, rect = {s.pos.x, s.pos.y, 28, 28}, goal_index = -1, message = "Brrr! An Ice Cube! Definitely a COLD room!"})
-	}
-	if cold_used < len(cold_slots) {
-		s := cold_slots[cold_used]; cold_used += 1
-		append(list, Item{name = "Frozen Fish", kind = .Frozen_Fish, room = s.room, rect = {s.pos.x, s.pos.y + 4, 34, 24}, goal_index = -1, message = "A Frozen Fish! Not on today's taco list!"})
-	}
-	if hot_used < len(hot_slots) {
-		s := hot_slots[hot_used]; hot_used += 1
-		append(list, Item{name = "Lava Rock", kind = .Lava_Rock, room = s.room, rect = {s.pos.x, s.pos.y, 32, 28}, goal_index = -1, message = "Glowing Lava Rock! Definitely a HOT room!"})
-	}
-	if wet_used < len(wet_slots) {
-		s := wet_slots[wet_used]; wet_used += 1
-		append(list, Item{name = "Rubber Duck", kind = .Rubber_Duck, room = s.room, rect = {s.pos.x, s.pos.y + 4, 28, 24}, goal_index = -1, message = "Quack! Rubber Duck! Definitely a WET room!"})
-	}
-	if wet_used < len(wet_slots) {
-		s := wet_slots[wet_used]; wet_used += 1
-		append(list, Item{name = "Old Bucket", kind = .Old_Bucket, room = s.room, rect = {s.pos.x, s.pos.y + 2, 28, 26}, goal_index = -1, message = "A dripping bucket! Check the other WET room too!"})
-	}
+	// Fill leftover empty spots in each climate with off-menu foods (drawn from the
+	// unused portion of each shuffled climate pool, plus Frozen Fish in Cold rooms)
+	// and fun thematic non-food props (Ice Cube, Lava Rock, Rubber Duck, Old Bucket)!
+	place_climate_leftovers(list, .Cold, cold_slots[:], &cold_used, cold_pool[c_i:cold_n])
+	place_climate_leftovers(list, .Hot,  hot_slots[:],  &hot_used,  hot_pool[h_i:hot_n])
+	place_climate_leftovers(list, .Wet,  wet_slots[:],  &wet_used,  wet_pool[w_i:wet_n])
 }
 
 // =============================================================================
@@ -1241,18 +1499,26 @@ draw_briefing_screen :: proc(info: ^Level_Info) {
 	if info.word_lock.active {
 		if info.word_lock.require_order {
 			lock_msg := fmt.tprintf("DOOR LOCK: \"%s\" (Spell IN ORDER)", info.word_lock.prompt)
-			k2.draw_text(lock_msg, {60, 418}, 23, COLOR_COLD_TAG)
+			k2.draw_text(lock_msg, {60, 408}, 23, COLOR_COLD_TAG)
 		} else {
 			lock_msg := fmt.tprintf("DOOR LOCK: Missing Letters -- %s (Jump over wrong letters)", info.word_lock.prompt)
-			k2.draw_text(lock_msg, {60, 418}, 23, COLOR_COLD_TAG)
+			k2.draw_text(lock_msg, {60, 408}, 23, COLOR_COLD_TAG)
 		}
 	} else {
-		k2.draw_text("Jump over rolling barrels and bring everything back up!", {60, 418}, 23, COLOR_COLD_TAG)
+		k2.draw_text("Jump over rolling barrels and bring everything back up!", {60, 408}, 23, COLOR_COLD_TAG)
+	}
+
+	// Food-room rule reminder (Level 2+, where rooms contain off-menu food hazards)
+	if info.has_doors {
+		k2.draw_text(
+			"AVOID off-menu food in rooms! (Ice, rocks & props are safe.)",
+			{60, 442}, 21, STATUS_ALERT_COLOR,
+		)
 	}
 
 	// Controls + bright YELLOW start prompt (much clearer than green on dark!)
-	k2.draw_text("ARROWS / WASD: Move, Climb, Enter Doors   |   SPACE: Jump", {60, 472}, 22, {210, 214, 230, 255})
-	k2.draw_text("Press SPACE to start!", {245, 530}, 34, k2.YELLOW)
+	k2.draw_text("ARROWS / WASD: Move, Climb, Enter Doors   |   SPACE: Jump", {60, 480}, 22, {210, 214, 230, 255})
+	k2.draw_text("Press SPACE to start!", {245, 532}, 34, k2.YELLOW)
 }
 
 draw_complete_screen :: proc(info: ^Level_Info) {
@@ -1484,4 +1750,13 @@ rects_overlap :: proc(a, b: k2.Rect) -> bool {
 	       a.x + a.w > b.x &&
 	       a.y < b.y + b.h &&
 	       a.y + a.h > b.y
+}
+
+// Returns `r` inset by `pad` pixels on all four sides (clamped so width/height stay >= 2).
+// Policy: Used when testing collisions against .Off_Menu_Food so jumping over round food
+// graphics (such as onions, lemons, or radishes) feels fair without corner-grazing hits.
+shrink_rect :: proc(r: k2.Rect, pad: f32) -> k2.Rect {
+	w := max(r.w - pad * 2, f32(2))
+	h := max(r.h - pad * 2, f32(2))
+	return k2.Rect{r.x + pad, r.y + pad, w, h}
 }
