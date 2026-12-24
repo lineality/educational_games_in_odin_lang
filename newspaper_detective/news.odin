@@ -1054,9 +1054,9 @@ draw_story_screen :: proc() {
 
 	k2.draw_text("HOW TO PLAY:", {panel.x + 22, panel.y + 14}, 26, COLOR_ACCENT_GOLD)
 	k2.draw_text("1. Read the headline and spot the missing _ letters.", {panel.x + 22, panel.y + 56}, 23, COLOR_TEXT_LIGHT)
-	k2.draw_text("2. Step the on MISSING letters. Dodge the wrong letters.", {panel.x + 22, panel.y + 94}, 23, COLOR_TEXT_LIGHT)
-	k2.draw_text("3. Cross rivers ONLY on the safe object in the header.", {panel.x + 22, panel.y + 132}, 23, COLOR_TEXT_LIGHT)
-	k2.draw_text("4. Reach the OPEN Newsroom Door at the top to print.", {panel.x + 22, panel.y + 170}, 23, COLOR_TEXT_LIGHT)
+	k2.draw_text("2. Step on (get) the MISSING letters. Dodge the wrong letters.", {panel.x + 22, panel.y + 94}, 23, COLOR_TEXT_LIGHT)
+	k2.draw_text("3. Safely cross rivers using (only) the safe object named in the header.", {panel.x + 22, panel.y + 132}, 23, COLOR_TEXT_LIGHT)
+	k2.draw_text("4. When corrected, enter the door at the top to print.", {panel.x + 22, panel.y + 170}, 23, COLOR_TEXT_LIGHT)
 
 	// Start prompt
 	k2.draw_text("Press SPACE or ENTER to start.", {235, 558}, 30, COLOR_GOOD_TEXT)
